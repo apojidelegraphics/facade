@@ -39,7 +39,9 @@ const slot=(id,x=50,y=50,z=1)=>({id,x,y,z});
 
 /* ---------- profiles ---------- */
 const HUE='#2743c9';
-const blank=n=>({id:uid(),label:'Profile '+n,color:HUE,theme:'dark',view:'me',time:'11:00',name:'',user:'',bio:'',avatar:null,photos:[],hl:[],own:{},
+const SOLO=['name','user','bio','avatar','hl','theme','view','time'],APPK=['ig','tt','sc','dc','x'];
+const solo=p=>({on:true,...structuredClone(Object.fromEntries(SOLO.map(k=>[k,(p||{name:'',user:'',bio:'',avatar:null,hl:[],theme:'dark',view:'me',time:'11:00'})[k]])))});
+const blank=n=>({v:2,id:uid(),label:'Profile '+n,color:HUE,theme:'dark',view:'me',time:'11:00',name:'',user:'',bio:'',avatar:null,photos:[],hl:[],own:Object.fromEntries(APPK.map(a=>[a,solo()])),
  ig:{posts:'',followers:'0',following:'0',lock:false,note:'',noteSub:'',music:'',musicSub:''},
  tt:{following:'0',followers:'0',likes:'0',pron:'',note:'',banner:null},
  sc:{followers:'0',loc:'',chip:'',banner:null,color:'#1e1f24'},
@@ -54,14 +56,18 @@ function clean(j){const hex=(v,d)=>/^#[0-9a-f]{6}$/i.test(v)?v:d;for(const p of 
  for(const p of j.sets){const d=blank(1);for(const k of['ig','tt','sc','dc','x'])p[k]={...d[k],...p[k]};p.auto??=true;p.paper??='stars';
   if(!p.posts){p.posts={};for(const a of['ig','tt','sc'])p.posts[a]=p.photos.map(q=>mk(slot(q.id,q.x,q.y,q.z),{text:a=='sc'?q.cap||'':'',views:q.views||'',pin:!!q.pin}))}p.x.posts=p.x.posts.map(o=>mk(o.img||null,o))}
  for(const p of j.sets){p.color=hex(p.color,HUE);p.sc.color=hex(p.sc.color,'#1e1f24');p.dc.color=hex(p.dc.color,'#2b2d34');p.dc.color2=hex(p.dc.color2,'#16171b');p.dc.nameColor=hex(p.dc.nameColor,'#ffffff')}
- j.sets=j.sets.filter(p=>!p._old||!OLD.includes(p.user)||JSON.stringify(p).includes('"id":"u'));if(!j.sets.length)j.sets=[blank(1)];for(const p of j.sets)delete p._old;return j}
+ j.sets=j.sets.filter(p=>!p._old||!OLD.includes(p.user)||JSON.stringify(p).includes('"id":"u'));if(!j.sets.length)j.sets=[blank(1)];for(const p of j.sets)delete p._old;
+ // before 1.2 apps shared these, so give each app its own copy of what it was showing
+ for(const p of j.sets){p.theme??='dark';p.view??='me';p.time??='11:00';for(const a of APPK){const o=p.own[a]||={};if(p.v!==2){const was=o.on?o:{};p.own[a]={...solo(p),...Object.fromEntries(['name','user','bio','avatar'].filter(k=>k in was).map(k=>[k,was[k]]))}}else{for(const k of SOLO)if(o[k]===undefined)o[k]=structuredClone(k in p?p[k]:null);if(!Array.isArray(o.hl))o.hl=[];o.on=o.on!==false}}p.v=2}
+ return j}
 let S={sets:[blank(1)],cur:0,app:'ig'}, sec='home', psel=null, op=null, hits=[], fut=[], sel=-1, hist=[], last=0, lastField='name', timer=0;
 const P=()=>S.sets[S.cur];
 const get=(p,o=P())=>p.split('.').reduce((a,k)=>a?.[k],o);
 const put=(p,v)=>{const k=p.split('.'),e=k.pop();let o=P();for(const q of k)o=o[q]??={};o[e]=v};
 function commit(force){const n=Date.now();if(force||n-last>900){fut=[];hist.push(JSON.stringify(S));if(hist.length>30)hist.shift();}last=n}
 let onSave=null;function save(){onSave?.();clearTimeout(timer);timer=setTimeout(()=>tx('kv','readwrite',o=>o.put(JSON.stringify(S),'state')).catch(()=>{}),250)}
-const V=(p,a)=>k=>(p.own[a]?.on?p.own[a][k]:p[k])||(k=='name'?'Your name':k=='user'?'username':'');
+const src=(p,a)=>p.own[a]?.on?p.own[a]:p, mine=()=>src(P(),S.app);
+const V=(p,a)=>k=>src(p,a)[k]||(k=='name'?'Your name':k=='user'?'username':'');
 
 /* ---------- canvas helpers ---------- */
 let c,FF='';const SYS='-apple-system,"SF Pro Text",system-ui,Roboto,"Segoe UI","Noto Sans","DejaVu Sans","FreeSerif","Apple Color Emoji","Noto Color Emoji",sans-serif';
@@ -75,7 +81,10 @@ function wrap(t,s,w,max){const out=[];for(const ln of String(t??'').split('\n'))
 function para(t,x,y,s,lh,max,col,w=400){if(!t)return y;for(const l of wrap(t,s,w,max)){T(l,x,y,s,w,col);y+=lh}return y}
 function RR(x,y,w,h,r,fill,st,lw=3){c.beginPath();c.roundRect(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill()}if(st){c.strokeStyle=st;c.lineWidth=lw;c.stroke()}}
 function O(x,y,r,fill,st,lw=4){c.beginPath();c.arc(x,y,r,0,7);if(fill){c.fillStyle=fill;c.fill()}if(st){c.strokeStyle=st;c.lineWidth=lw;c.stroke()}}
-function IMG(s,x,y,w,h,r=0,ph='#555'){c.save();c.beginPath();c.roundRect(x,y,w,h,r);c.clip();const i=s&&pic(s.id);if(!i){c.fillStyle=s?'#23304f':ph;c.fillRect(x,y,w,h);if(s&&w>200){IC('image',x+w/2,y+h/2-26,Math.min(90,w*.22),'#c3cee0',1.500);T('On your other',x+w/2,y+h/2+52,32,500,'#c3cee0','center',w-20);T('device',x+w/2,y+h/2+92,32,500,'#c3cee0','center',w-20)}}else{const iw=i.naturalWidth||i.width,ih=i.naturalHeight||i.height,k=Math.max(w/iw,h/ih)*(s.z||1);c.drawImage(i,x+(w-iw*k)*(s.x??50)/100,y+(h-ih*k)*(s.y??50)/100,iw*k,ih*k)}c.restore()}
+// only draw what's on screen, and use small copies in grids: keeps typing fast with hundreds of photos
+let CY0=-1e9,CY1=1e9,y0=0;const within=(a,b,f)=>{const o=[CY0,CY1];CY0=a;CY1=b;try{return f()}finally{[CY0,CY1]=o}};
+const minis=new Map();function mini(i,id){const iw=i.naturalWidth||i.width,ih=i.naturalHeight||i.height,k=600/Math.min(iw,ih);if(k>=.85)return i;let m=minis.get(id);if(!m){m=document.createElement('canvas');m.width=iw*k|0;m.height=ih*k|0;const g=m.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(i,0,0,m.width,m.height);minis.set(id,m)}return m}
+function IMG(s,x,y,w,h,r=0,ph='#555'){if(y+h<CY0||y>CY1)return;c.save();c.beginPath();c.roundRect(x,y,w,h,r);c.clip();let i=s&&pic(s.id);if(i&&w<=400&&(s.z||1)<=1.300)i=mini(i,s.id);if(!i){c.fillStyle=s?'#23304f':ph;c.fillRect(x,y,w,h);if(s&&w>200){IC('image',x+w/2,y+h/2-26,Math.min(90,w*.22),'#c3cee0',1.500);T('On your other',x+w/2,y+h/2+52,32,500,'#c3cee0','center',w-20);T('device',x+w/2,y+h/2+92,32,500,'#c3cee0','center',w-20)}}else{const iw=i.naturalWidth||i.width,ih=i.naturalHeight||i.height,k=Math.max(w/iw,h/ih)*(s.z||1);c.drawImage(i,x+(w-iw*k)*(s.x??50)/100,y+(h-ih*k)*(s.y??50)/100,iw*k,ih*k)}c.restore()}
 const AV=(s,x,y,r)=>{IMG(s,x-r,y-r,2*r,2*r,r,'#6d6d74');if(!s||!pic(s.id))IC('person',x,y,r*1.2,'#ddd')};
 const fade=(y0,y1,a,b)=>{const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,y0,W,y1-y0)};
 const I={plus:'M12 4v16M4 12h16',lock:'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',down:'M5 9l7 7 7-7',right:'M9 5l7 7-7 7',back:'M15 4l-8 8 8 8',menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M19 5L5 19',
@@ -96,7 +105,7 @@ const under=(x,w,y,col)=>{c.fillStyle=col;c.fillRect(x,y,w,6)};
 
 /* ---------- the five profiles, in 1179px screenshot units ---------- */
 const D={
-ig(p){const ps=plist(p,'ig'),v=V(p,'ig'),q=p.ig,me=p.view=='me',dk=p.theme=='dark',bg=dk?'#0c1014':'#fff',ink=dk?'#f7f9fa':'#0c1014',sub=dk?'#a5adb5':'#6a727a',btn=dk?'#2a2e34':'#eef0f2',ring=dk?'#59626d':'#c9ced4';
+ig(p){const z=src(p,'ig');const ps=plist(p,'ig'),v=V(p,'ig'),q=p.ig,me=z.view=='me',dk=z.theme=='dark',bg=dk?'#0c1014':'#fff',ink=dk?'#f7f9fa':'#0c1014',sub=dk?'#a5adb5':'#6a727a',btn=dk?'#2a2e34':'#eef0f2',ring=dk?'#59626d':'#c9ced4';
  c.fillStyle=bg;c.fillRect(0,0,W,30000);
  IC(me?'plus':'back',114,253,68,ink);IC(me?'menu':'dots',1065,253,68,ink);if(!me)IC('bell',903,253,68,ink);
  const u=fit(v('user'),56,700,620),uw=mw(u,56,700),ux=590-uw/2;if(q.lock&&me)IC('lock',ux-36,251,54,ink);T(u,ux,272,56,700,ink);if(me)IC('down',ux+uw+38,254,36,ink,3);
@@ -109,11 +118,11 @@ ig(p){const ps=plist(p,'ig'),v=V(p,'ig'),q=p.ig,me=p.view=='me',dk=p.theme=='dar
  const bt=(x,w,t,f=btn,k=ink)=>{RR(x,y,w,96,24,f);T(t,x+w/2,y+65,48,600,k,'center')};
  if(me){bt(48,478,'Edit profile');bt(542,478,'Share profile');RR(1035,y,96,96,24,btn);IC('useradd',1083,y+48,52,ink)}else{bt(48,533,'Follow','#4a5df9','#fff');bt(598,533,'Message')}
  y+=150;let hx=153;if(me){O(hx,y+96,92,null,dk?'#25292d':'#dfe3e6',7);IC('plus',hx,y+96,80,ink,1.800);T('New',hx,y+237,36,400,ink,'center');hit(hx-100,y,215,250,'newhl');hx+=246}
- for(const h of p.hl){hit(hx-100,y,215,250,'hl:'+p.hl.indexOf(h));O(hx,y+96,91,null,ring,10);AV(h.img,hx,y+96,76);T(h.label,hx,y+237,36,400,ink,'center',225);hx+=246}
- if(me||p.hl.length)y+=330;gridIc(197,y+30,ink);IC('repost',590,y+30,74,sub);IC('tag',983,y+30,74,sub);under(100,192,y+90,ink);y+=100;
+ for(const h of z.hl){hit(hx-100,y,215,250,'hl:'+z.hl.indexOf(h));O(hx,y+96,91,null,ring,10);AV(h.img,hx,y+96,76);T(h.label,hx,y+237,36,400,ink,'center',225);hx+=246}
+ if(me||z.hl.length)y+=330;gridIc(197,y+30,ink);IC('repost',590,y+30,74,sub);IC('tag',983,y+30,74,sub);under(100,192,y+90,ink);y+=100;
  if(!ps.length){hit(0,y+60,W,520,'newpost');if(me){emptyArt(590,y+230);T('Create your first post',590,y+470,60,700,ink,'center');T('Give this space some love.',590,y+540,46,400,sub,'center');RR(420,y+590,340,100,26,'#4a5df9');T('Create',590,y+657,48,600,'#fff','center')}else{O(590,y+230,105,null,ink,6);IC('camera',590,y+230,112,ink,1.500);T('No posts yet',590,y+430,60,700,ink,'center')}return y+800}
  ps.forEach((o,i)=>{const s=o;const x=i%3*394,yy=y+(i/3|0)*525;IMG(o.img,x,yy,391,522,0,'#3c4148');hit(x,yy,391,522,'post:'+o.pid);if(s.pin)IC('pin',x+345,yy+46,48,'#fff',2,1)});return y+Math.ceil(ps.length/3)*525+280},
-tt(p){const ps=plist(p,'tt'),v=V(p,'tt'),q=p.tt,me=p.view=='me',dk=p.theme=='dark',bg=dk?'#000':'#fff',ink=dk?'#f6f6f6':'#161823',sub=dk?'#8f8f8f':'#75767d',ln=dk?'#2e2e2e':'#dcdcde';
+tt(p){const z=src(p,'tt');const ps=plist(p,'tt'),v=V(p,'tt'),q=p.tt,me=z.view=='me',dk=z.theme=='dark',bg=dk?'#000':'#fff',ink=dk?'#f6f6f6':'#161823',sub=dk?'#8f8f8f':'#75767d',ln=dk?'#2e2e2e':'#dcdcde';
  c.fillStyle=bg;c.fillRect(0,0,W,30000);const has=q.banner&&pic(q.banner.id);if(has){IMG(q.banner,0,0,W,400);fade(120,401,bg+(bg.length==4?'0':'00'),bg)}
  const top=(n,x)=>{if(has)O(x,243,46,'#0006');IC(n,x,243,60,has?'#fff':ink)};top(me?'pencil':'back',87);if(me)top('useradd',972);top(me?'menu':'share',1097);
  const nw=T(v('name'),50,418,72,700,ink,'left',700);if(me)IC('down',50+nw+42,398,34,ink,3.500);T('@'+v('user'),50,485,42,500,sub,'left',740);
@@ -124,11 +133,11 @@ tt(p){const ps=plist(p,'tt'),v=V(p,'tt'),q=p.tt,me=p.view=='me',dk=p.theme=='dar
  if(me){RR(48,y-20,250,92,46,null,ln);IC('star',98,y+26,44,'#ee5a7c',2,1);T('Studio',134,y+41,42,600,ink)}else{RR(48,y-20,640,100,18,'#ea435a');T('Follow',368,y+45,44,600,'#fff','center');RR(706,y-20,425,100,18,dk?'#2a2a2a':'#efeff0');T('Message',918,y+45,44,600,ink,'center')}
  y+=108;let hx=141;const sq=(X,col)=>RR(X-88,y,176,176,64,null,col,6);
  if(me){sq(hx,dk?'#333':'#dadadd');IC('plus',hx,y+88,58,ink,2.500);T('New',hx,y+222,38,400,ink,'center');hit(hx-100,y,215,235,'newhl');hx+=234}
- for(const h of p.hl){hit(hx-100,y,215,235,'hl:'+p.hl.indexOf(h));sq(hx,dk?'#555':'#c4c4c8');IMG(h.img,hx-72,y+16,144,144,52);T(h.label,hx,y+222,38,400,ink,'center',215);hx+=234}
- if(me||p.hl.length)y+=290;['cols','smile','lock','repost','save','heart'].forEach((n,i)=>{if(me||n!='lock')IC(n,[122,320,499,680,860,1041][i],y+50,66,i?sub:ink)});if(me)IC('down',172,y+52,26,ink,4);under(66,144,y+104,ink);c.fillStyle=ln;c.fillRect(0,y+110,W,2);y+=112;
+ for(const h of z.hl){hit(hx-100,y,215,235,'hl:'+z.hl.indexOf(h));sq(hx,dk?'#555':'#c4c4c8');IMG(h.img,hx-72,y+16,144,144,52);T(h.label,hx,y+222,38,400,ink,'center',215);hx+=234}
+ if(me||z.hl.length)y+=290;['cols','smile','lock','repost','save','heart'].forEach((n,i)=>{if(me||n!='lock')IC(n,[122,320,499,680,860,1041][i],y+50,66,i?sub:ink)});if(me)IC('down',172,y+52,26,ink,4);under(66,144,y+104,ink);c.fillStyle=ln;c.fillRect(0,y+110,W,2);y+=112;
  if(!ps.length){hit(0,y+60,W,480,'newpost');IC(me?'image':'play',590,y+210,150,sub,1.300);T(me?'Share your daily routine':'No videos yet',590,y+370,54,600,ink,'center');if(me){RR(451,y+420,277,96,48,'#ea435a');T('Upload',590,y+484,46,600,'#fff','center')}return y+960}
  ps.forEach((o,i)=>{const s=o;const X=i%3*394,Y=y+(i/3|0)*525;IMG(o.img,X,Y,391,522,0,'#3c4148');hit(X,Y,391,522,'post:'+o.pid);if(s.pin){RR(X+14,Y+14,136,48,8,'#ea435a');T('Pinned',X+82,Y+48,34,600,'#fff','center')}if(s.views){c.save();c.beginPath();c.rect(X,Y,391,522);c.clip();const g=c.createLinearGradient(0,Y+400,0,Y+522);g.addColorStop(0,'#0000');g.addColorStop(1,'#0009');c.fillStyle=g;c.fillRect(X,Y+400,391,122);c.restore();IC('tri',X+34,Y+487,30,'#fff',2.500);T(s.views,X+60,Y+500,38,600,'#fff')}});return y+Math.ceil(ps.length/3)*525+270},
-sc(p){const ps=plist(p,'sc'),v=V(p,'sc'),q=p.sc,me=p.view=='me',bg=q.color||'#432610';c.fillStyle=bg;c.fillRect(0,0,W,30000);
+sc(p){const z=src(p,'sc');const ps=plist(p,'sc'),v=V(p,'sc'),q=p.sc,me=z.view=='me',bg=q.color||'#432610';c.fillStyle=bg;c.fillRect(0,0,W,30000);
  IMG(q.banner,0,0,W,925,0,'#6a6a72');fade(0,200,'#0005','#0000');fade(560,925,'#0000','#000a');
  const cb=(n,x)=>{O(x,254,60,'#0005','#fff5',2);IC(n,x,254,62,'#fff')};cb('back',105);RR(507,195,328,127,63,'#0005','#fff5',2);IC('share',594,258,68,'#fff');T('Share',652,277,52,600,'#fff');if(me){cb('pencil',924);cb('gear',1074)}else cb('dots',1074);
  hit(0,0,W,925,'slot:sc.banner');hit(48,420,258,258,'slot:'+(p.own.sc?.on?'own.sc.':'')+'avatar');hit(30,720,1100,85,'f:name');hit(30,815,1100,65,'f:user');AV(v('avatar'),177,549,129);if(me){O(264,636,41,'#fffc3d');IC('plus',264,636,54,'#000',3)}
@@ -139,7 +148,7 @@ sc(p){const ps=plist(p,'sc'),v=V(p,'sc'),q=p.sc,me=p.view=='me',bg=q.color||'#43
  c.fillStyle='#0009';c.fillRect(0,y,W,123);[['Stories',142],['Spotlight',431],['Reposts',732],[me?'Insights':'Lenses',1016]].forEach(([t,x],i)=>T(t,x,y+76,50,600,i?'#ffffff80':'#fff','center'));under(13,261,y+118,'#fff');y+=124;
  if(!ps.length){hit(0,y,W,500,'newpost');T('No stories yet',590,y+220,50,600,'#ffffffb0','center');return y+800}
  ps.forEach((o,i)=>{const s=o;const X=i%3*395,Y=y+(i/3|0)*677;IMG(o.img,X,Y,389,671,0,'#3c4148');hit(X,Y,389,671,'post:'+o.pid);c.save();c.beginPath();c.rect(X,Y,389,671);c.clip();const g=c.createLinearGradient(0,Y+430,0,Y+671);g.addColorStop(0,'#0000');g.addColorStop(1,'#000b');c.fillStyle=g;c.fillRect(X,Y+430,389,241);if(s.text){const L=wrap(s.text,46,700,350).slice(-2);L.forEach((l,j)=>T(l,X+19,Y+636-(L.length-1-j)*60,46,700,'#fff'))}c.restore();if(s.pin)IC('pin',X+46,Y+46,54,'#fff',2,1)});return y+Math.ceil(ps.length/3)*677+(me?250:80)},
-dc(p){const v=V(p,'dc'),q=p.dc,me=p.view=='me',[a,b,nc0]=dcCol(p),nc=readable(nc0,a);c.fillStyle='#000';c.fillRect(0,0,W,30000);
+dc(p){const z=src(p,'dc');const v=V(p,'dc'),q=p.dc,me=z.view=='me',[a,b,nc0]=dcCol(p),nc=readable(nc0,a);c.fillStyle='#000';c.fillRect(0,0,W,30000);
  c.save();c.beginPath();c.roundRect(0,178,W,30000,[90,90,0,0]);c.clip();const g=c.createLinearGradient(0,589,0,2500);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,178,W,30000);
  IMG(q.banner,0,178,W,411,0,q.custom?nc:'#5b6070');RR(48,225,96,96,28,'#0009');IC('close',96,273,56,'#fff');
  O(168,588,138,a);hit(0,178,W,411,'slot:dc.banner');hit(318,565,813,220,'f:dc.status');hit(48,468,240,240,'slot:'+(p.own.dc?.on?'own.dc.':'')+'avatar');AV(v('avatar'),168,588,120);const dc={online:'#3ba55c',idle:'#f0b232',dnd:'#ee4145',offline:'#8a8d94'}[q.dot]||'#3ba55c';O(264,685,34,a);O(264,685,24,dc);if(q.dot=='dnd')RR(249,680,30,10,5,a);if(q.dot=='idle')O(254,675,17,a);if(q.dot=='offline')O(264,685,11,a);
@@ -153,7 +162,7 @@ dc(p){const v=V(p,'dc'),q=p.dc,me=p.view=='me',[a,b,nc0]=dcCol(p),nc=readable(nc
  if(v('bio')){T('Bio',48,y+46,44,600,'#fff');{const yb=y;y=para(v('bio'),48,y+124,48,66,1083,'#fff')+10;hit(30,yb,1120,y-yb,'f:bio')}}
  if(q.since){T('Member since',48,y+46,44,600,'#fff');T(q.since,48,y+116,46,400,'#ffffffcc');y+=150}
  c.restore();return y+330},
-x(p){const v=V(p,'x'),q=p.x,me=p.view=='me',dk=p.theme=='dark',bg=dk?'#000':'#fff',ink=dk?'#e8eaec':'#0f1419',sub=dk?'#72767a':'#536471',ln=dk?'#26292c':'#dfe5e8';c.fillStyle=bg;c.fillRect(0,0,W,30000);
+x(p){const z=src(p,'x');const v=V(p,'x'),q=p.x,me=z.view=='me',dk=z.theme=='dark',bg=dk?'#000':'#fff',ink=dk?'#e8eaec':'#0f1419',sub=dk?'#72767a':'#536471',ln=dk?'#26292c':'#dfe5e8';c.fillStyle=bg;c.fillRect(0,0,W,30000);
  IMG(q.banner,0,0,W,472,0,'#3b4a55');fade(0,190,'#0006','#0000');for(const[n,x]of[['back',114],['search',1065]]){O(x,243,66,'#0005','#fff4',2);IC(n,x,243,66,'#fff')}
  O(147,556,132,bg);hit(0,0,W,472,'slot:x.banner');hit(27,436,240,240,'slot:'+(p.own.x?.on?'own.x.':'')+'avatar');hit(20,720,1130,80,'f:name');hit(20,805,1130,60,'f:user');AV(v('avatar'),147,556,120);if(!me){RR(880,512,271,112,56,ink);T('Follow',1015,585,48,700,bg,'center')}else{O(1091,568,58,null,ln);IC('pencil',1091,568,52,ink)}
  T(v('name'),28,783,64,700,ink,'left',1120);T('@'+v('user'),28,853,48,400,sub,'left',1120);let y=para(v('bio'),28,958,48,65,1120,ink);hit(20,890,1130,Math.max(60,y-950),'f:bio');if(!v('bio'))y=930;
@@ -166,21 +175,21 @@ x(p){const v=V(p,'x'),q=p.x,me=p.view=='me',dk=p.theme=='dark',bg=dk?'#000':'#ff
  if(!xp.length){hit(0,y,W,420,'newpost');T('No posts yet',590,y+200,54,700,ink,'center')}return y+320}};
 /* ---------- one post, opened ---------- */
 const PD={
-ig(p,o){const v=V(p,'ig'),dk=p.theme=='dark',bg=dk?'#0c1014':'#fff',ink=dk?'#f7f9fa':'#0c1014',sub=dk?'#a5adb5':'#6a727a';c.fillStyle=bg;c.fillRect(0,0,W,30000);
+ig(p,o){const z=src(p,'ig');const v=V(p,'ig'),dk=z.theme=='dark',bg=dk?'#0c1014':'#fff',ink=dk?'#f7f9fa':'#0c1014',sub=dk?'#a5adb5':'#6a727a';c.fillStyle=bg;c.fillRect(0,0,W,30000);
  IC('back',84,253,66,ink);hit(0,170,220,160,'back');T('Posts',590,248,48,700,ink,'center');T(v('user'),590,298,36,400,sub,'center',600);let y=345;
  AV(v('avatar'),90,y+52,44);T(v('user'),156,y+67,43,600,ink,'left',800);IC('dots',1095,y+52,54,ink);y+=112;IMG(o.img,0,y,W,1474,0,'#4a4f57');hit(0,y,W,1474,'post:'+o.pid);y+=1540;
  let x=48;for(const[n,t]of[['heart',o.likes],['chat',o.com],['repost',''],['send','']]){IC(n,x+32,y,70,ink);x+=82;if(t)x+=T(t,x,y+15,42,600,ink)+30;else x+=18}IC('save',1096,y,70,ink);y+=100;
  const n=v('user'),nw=T(n,48,y,43,700,ink,'left',600);const sp=Math.ceil((nw+12)/mw('\u00a0',43));if(o.text)y=para('\u00a0'.repeat(sp)+' '+o.text,48,y,43,57,1083,ink);else y+=57;if(o.date)T(o.date,48,y+6,36,400,sub);return y+330},
-tt(p,o){const v=V(p,'tt');c.fillStyle='#000';c.fillRect(0,0,W,30000);IMG(o.img,0,0,W,2330,0,'#3a3a3e');fade(0,360,'#0007','#0000');fade(1700,2330,'#0000','#000b');hit(0,0,W,2330,'post:'+o.pid);c.save();c.shadowColor='#000b';c.shadowBlur=16;
+tt(p,o){const z=src(p,'tt');const v=V(p,'tt');c.fillStyle='#000';c.fillRect(0,0,W,30000);IMG(o.img,0,0,W,2330,0,'#3a3a3e');fade(0,360,'#0007','#0000');fade(1700,2330,'#0000','#000b');hit(0,0,W,2330,'post:'+o.pid);c.save();c.shadowColor='#000b';c.shadowBlur=16;
  IC('back',87,243,70,'#fff',2.500);hit(0,150,220,190,'back');IC('search',1095,243,66,'#fff',2.300);AV(v('avatar'),1085,1300,66);O(1085,1300,66,null,'#fff',5);
  [['heart',o.likes],['chat',o.com],['save',o.rep],['share','']].forEach(([n,t],i)=>{const y=1465+i*182;IC(n,1085,y,92,'#fff',2,n!='share');T(t||(n=='share'?'Share':'0'),1085,y+88,36,600,'#fff','center',180)});
  const L=wrap(o.text,43,400,880).slice(0,4);if(!o.text)L.length=0;let y=2235-L.length*56;T(v('name')+(o.date?' · '+o.date:''),48,y,46,700,'#fff','left',880);y+=60;for(const l of L){T(l,48,y,43,400,'#fff');y+=56}IC('music',68,2285,42,'#fff');T(o.snd||'original sound',100,2300,40,400,'#fff','left',800);c.restore();
  RR(36,2368,900,96,48,'#2a2a2c');T('Add comment…',78,2431,42,400,'#a0a0a4');IC('heart',1005,2416,60,'#fff');IC('up',1105,2416,60,'#fff');return SH},
-sc(p,o){const v=V(p,'sc');c.fillStyle='#000';c.fillRect(0,0,W,30000);IMG(o.img,0,150,W,2200,44,'#3a3a3e');c.save();c.beginPath();c.roundRect(0,150,W,2200,44);c.clip();fade(150,470,'#0008','#0000');c.restore();hit(0,150,W,2200,'post:'+o.pid);RR(30,172,1119,7,4,'#fff');
+sc(p,o){const z=src(p,'sc');const v=V(p,'sc');c.fillStyle='#000';c.fillRect(0,0,W,30000);IMG(o.img,0,150,W,2200,44,'#3a3a3e');c.save();c.beginPath();c.roundRect(0,150,W,2200,44);c.clip();fade(150,470,'#0008','#0000');c.restore();hit(0,150,W,2200,'post:'+o.pid);RR(30,172,1119,7,4,'#fff');
  AV(v('avatar'),92,256,48);T(v('name'),162,254,43,700,'#fff','left',760);T(o.date||'now',162,300,34,400,'#ffffffcc');IC('close',1098,254,62,'#fff',2.500);hit(1000,180,179,150,'back');
  if(o.text){const L=wrap(o.text,54,500,1080).slice(0,4),h=L.length*72+44;c.fillStyle='#0009';c.fillRect(0,1480,W,h);L.forEach((l,i)=>T(l,590,1480+80+i*72-6,54,500,'#fff','center'))}
  RR(36,2382,920,104,52,null,'#666');T('Send a chat',84,2449,44,400,'#c8c8cc');IC('share',1060,2434,72,'#fff');return SH},
-x(p,o){const v=V(p,'x'),dk=p.theme=='dark',bg=dk?'#000':'#fff',ink=dk?'#e8eaec':'#0f1419',sub=dk?'#72767a':'#536471',ln=dk?'#26292c':'#dfe5e8';c.fillStyle=bg;c.fillRect(0,0,W,30000);
+x(p,o){const z=src(p,'x');const v=V(p,'x'),dk=z.theme=='dark',bg=dk?'#000':'#fff',ink=dk?'#e8eaec':'#0f1419',sub=dk?'#72767a':'#536471',ln=dk?'#26292c':'#dfe5e8';c.fillStyle=bg;c.fillRect(0,0,W,30000);
  IC('back',84,253,64,ink);hit(0,170,220,160,'back');T('Post',590,270,50,700,ink,'center');let y=350;AV(v('avatar'),100,y+62,62);T(v('name'),188,y+52,48,700,ink,'left',850);T('@'+v('user'),188,y+108,44,400,sub,'left',850);IC('dots',1100,y+50,50,sub);y+=210;const y0=y;y=para(o.text,38,y,56,74,1103,ink);if(o.img&&pic(o.img.id)){IMG(o.img,38,y-34,1103,1103,40);y+=1130}hit(0,y0-60,W,y-y0+60,'post:'+o.pid);
  y+=20;let m=[o.date,o.views&&o.views+' Views'].filter(Boolean).join(' · ');if(m){T(m,38,y,44,400,sub);y+=50}c.fillStyle=ln;c.fillRect(38,y,1103,2);y+=72;let x=38;for(const[n,l]of[[o.rep,'Reposts'],[o.likes,'Likes']])if(n){x+=T(n,x,y,44,700,ink);x+=T(' '+l,x,y,44,400,sub)+36}if(x>38){y+=38;c.fillStyle=ln;c.fillRect(38,y,1103,2);y+=62}
  ['chat','repost','heart','save','up'].forEach((n,i)=>IC(n,[90,340,590,840,1090][i],y,60,sub));if(o.com)T(o.com,132,y+15,42,400,sub);y+=60;c.fillStyle=ln;c.fillRect(0,y,W,2);AV(v('avatar'),98,y+90,56);T('Post your reply',180,y+105,46,400,sub);return y+520}};
@@ -190,12 +199,12 @@ const lum=h=>{const[r,g,b]=[1,3,5].map(i=>{const v=parseInt(h.slice(i,i+2),16)/2
 const readable=(h,bg)=>{const L=lum(bg),ok=q=>{const l=lum(q);return(Math.max(l,L)+.05)/(Math.min(l,L)+.05)>=4.5};let q=h;for(let t=.08;!ok(q)&&t<=1;t+=.08)q=mix(h,'#ffffff',Math.min(1,t));return q};
 // custom colors get a light-to-color fade and a soft glow
 function nameGlow(t,x,y,col,on){if(!on)return T(t,x,y,66,800,col,'left',900);const g=c.createLinearGradient(0,y-56,0,y+10);g.addColorStop(0,mix(col,'#ffffff',.45));g.addColorStop(1,col);c.save();c.shadowColor=col;c.shadowBlur=9;const w=T(t,x,y,66,800,g,'left',900);c.restore();return w}
-function dcCol(p){const q=p.dc;return q.custom?[q.color,q.color2,q.nameColor]:p.theme=='dark'?['#1a1b20','#1a1b20','#ffffff']:['#3a3d46','#3a3d46','#ffffff']}
+function dcCol(p){const q=p.dc;return q.custom?[q.color,q.color2,q.nameColor]:src(p,'dc').theme=='dark'?['#1a1b20','#1a1b20','#ffffff']:['#3a3d46','#3a3d46','#ffffff']}
 function mix(a,b,t){const h=s=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)),A=h(a),B=h(b);return'#'+A.map((q,i)=>Math.round(q+(B[i]-q)*t).toString(16).padStart(2,'0')).join('')}
 /* status bar, mockup tag, navigation */
-function overlay(ctx,p,app,H,scrolled){c=ctx;const po=cur(p,app),full=po&&(app=='tt'||app=='sc');if(full)scrolled=false;const dk=p.theme=='dark',me=p.view=='me',light=!dk&&!full&&(app=='ig'||(app=='tt'&&(scrolled||!p.tt.banner))||(app=='x'&&(scrolled||po))),ink=light?'#0c1014':'#fff';
+function overlay(ctx,p,app,H,scrolled){c=ctx;const z=src(p,app);const po=cur(p,app),full=po&&(app=='tt'||app=='sc');if(full)scrolled=false;const dk=z.theme=='dark',me=z.view=='me',light=!dk&&!full&&(app=='ig'||(app=='tt'&&(scrolled||!p.tt.banner))||(app=='x'&&(scrolled||po))),ink=light?'#0c1014':'#fff';
  if(app=='ig'||scrolled){c.fillStyle=app=='ig'?(dk?'#0c1014':'#fff'):app=='sc'?p.sc.color:app=='dc'?'#000':dk?'#000':'#fff';c.fillRect(0,0,W,150)}
- face('');T(p.time,184,107,50,600,ink,'center',220);RR(415,56,350,66,33,light?'#0c1014':'#000c',light?0:'#fff3',2);T('Facade mockup',590,101,38,600,'#fff','center');
+ face('');T(z.time,184,107,50,600,ink,'center',220);RR(415,56,350,66,33,light?'#0c1014':'#000c',light?0:'#fff3',2);T('Facade mockup',590,101,38,600,'#fff','center');
  c.fillStyle=ink;[20,28,38,48].forEach((h,i)=>{c.globalAlpha=i<3?1:.35;c.beginPath();c.roundRect(845+i*16,106-h*.8,11,h*.8,3);c.fill()});c.globalAlpha=1;
  c.strokeStyle=ink;c.lineWidth=8;c.lineCap='round';for(const r of[14,27,40]){c.beginPath();c.arc(950,106,r-4,-2.300,-.84);c.stroke()}RR(998,70,75,38,12,ink);face(app);if(full)return;
  c.save();c.translate(0,H-SH);const v=V(p,app),nav=dk?'#15191eee':'#f8f9faee',i2=dk?'#fff':'#0c1014';
@@ -206,12 +215,15 @@ function overlay(ctx,p,app,H,scrolled){c=ctx;const po=cur(p,app),full=po&&(app==
  if(app=='x'){RR(60,2310,1058,184,92,nav,dk?'#333':'#d5d8da',2);['home','search','star','bell','chat'].forEach((n,i)=>IC(n,[187,388,590,790,991][i],2402,70,i2,2,!i))}
  c.restore()}
 const scratch=document.createElement('canvas').getContext('2d');
-const measure=(p,a)=>{c=scratch;return Math.max(SH,Math.ceil(scene(p,a)))};
-function body(cv,p,a){const h=measure(p,a),s=Math.min(1,13500/h);cv.width=Math.round(W*s);cv.height=Math.round(h*s);c=cv.getContext('2d');c.scale(s,s);hits=[];scene(p,a);return h}
-function shot(p,a,full,top=0,k=1){const o=document.createElement('canvas'),h=measure(p,a),H=full?h:SH,s=Math.min(k,13500/H);top=full?0:Math.min(top,h-SH);o.width=Math.round(W*s);o.height=Math.round(H*s);const g=o.getContext('2d');g.scale(s,s);g.save();g.beginPath();g.rect(0,0,W,H);g.clip();g.translate(0,-top);c=g;const kh=hits;scene(p,a);hits=kh;g.restore();overlay(g,p,a,H,top>40);return o}
+const measure=(p,a)=>{c=scratch;return within(1e9,1e9,()=>Math.max(SH,Math.ceil(scene(p,a))))};
+const BUF=Math.round(SH*2.2), scrolled=()=>$('view').scrollTop*W/($('view').clientWidth||1);
+function body(cv,p,a){const h=measure(p,a),H=Math.min(h,BUF);y0=Math.round(Math.max(0,Math.min(h-H,scrolled()-(H-SH)/2)));if(cv.width!=W)cv.width=W;if(cv.height!=H)cv.height=H;
+ $('tall').style.aspectRatio=W+'/'+h;cv.style.top=y0/h*100+'%';cv.style.height=H/h*100+'%';cv.dataset.h=h;
+ c=cv.getContext('2d');c.setTransform(1,0,0,1,0,-y0);hits=[];within(y0,y0+H,()=>scene(p,a));return h}
+function shot(p,a,full,top=0,k=1){const o=document.createElement('canvas'),h=measure(p,a),H=full?h:SH,s=Math.min(k,13500/H);top=full?0:Math.min(top,h-SH);o.width=Math.round(W*s);o.height=Math.round(H*s);const g=o.getContext('2d');g.scale(s,s);g.save();g.beginPath();g.rect(0,0,W,H);g.clip();g.translate(0,-top);c=g;const kh=hits;within(top,top+H,()=>scene(p,a));hits=kh;g.restore();overlay(g,p,a,H,top>40);return o}
 let raf=0;const draw=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{body($('cv'),P(),S.app);top_();paper();const v=V(P(),S.app);$('cv').setAttribute('aria-label',`${APPS[S.app]} profile preview for ${v('user')}: ${v('bio')}`);wall()})};
 const top_=()=>{const g=$('over').getContext('2d');g.clearRect(0,0,W,SH);const y=$('view').scrollTop*W/$('view').clientWidth;overlay(g,P(),S.app,SH,y>40)};
-$('view').addEventListener('scroll',top_);
+$('view').addEventListener('scroll',()=>{top_();const v=scrolled(),h=+$('cv').dataset.h||SH,H=$('cv').height;if((v<y0+60&&y0>0)||(v+SH>y0+H-60&&y0+H<h))draw()});
 function wall(){const h=P().color,l=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).reduce((a,q,i)=>a+q*[.299,.587,.114][i],0);const r=document.documentElement.style;r.setProperty('--wall',h);r.setProperty('--on',l>150?'#111':'#fff');r.setProperty('--deep',mix(h,'#000000',l>150?.6:.38));r.setProperty('--tint',mix(h,'#ffffff',.87));r.setProperty('--line',mix(h,'#b4b8c6',.8));skin()}
 
 /* steel skin: one base color makes the whole palette */
@@ -239,25 +251,26 @@ const POSTS={ig:['post','posts'],tt:['video','videos'],sc:['story','stories'],x:
 const NUM={ig:[['Likes','likes'],['Comments','com'],['Date','date',{ph:'2 days ago'}]],tt:[['Views','views'],['Likes','likes'],['Comments','com'],['Saves','rep'],['Sound','snd',{ph:'original sound'}],['Date','date',{ph:'2d ago'}]],sc:[['Date','date',{ph:'2h ago'}]],x:[['Date','date',{ph:'2h'}],['Replies','com'],['Reposts','rep'],['Likes','likes'],['Views','views']]};
 let many=null;
 const ownB=()=>P().own[S.app]?.on?`own.${S.app}.`:'';
-function todo(){const p=P(),a=S.app,v=k=>get(ownB()+k);return[['Add photos',p.photos.length,'sec:home'],['Profile picture',v('avatar'),'slot:'+ownB()+'avatar'],['Name',v('name'),'f:name'],['Username',v('user'),'f:user'],['Bio',v('bio'),'f:bio'],...(a!='ig'?[['Banner',p[a].banner,`slot:${a}.banner`]]:[]),...(a=='ig'||a=='tt'?[['Highlights',p.hl.length,'sec:hl']]:[])]}
+const sharers=()=>APPK.filter(a=>!P().own[a].on);
+function todo(){const p=P(),a=S.app,v=k=>get(ownB()+k);return[['Add photos',p.photos.length,'sec:home'],['Profile picture',v('avatar'),'slot:'+ownB()+'avatar'],['Name',v('name'),'f:name'],['Username',v('user'),'f:user'],['Bio',v('bio'),'f:bio'],...(a!='ig'?[['Banner',p[a].banner,`slot:${a}.banner`]]:[]),...(a=='ig'||a=='tt'?[['Highlights',src(p,a).hl.length,'sec:hl']]:[])]}
 function meter(){const t=todo(),d=t.filter(x=>x[1]).length,n=Math.round(d/t.length*100);return`<div class="meter"><b>Your ${APPS[S.app]} is ${n}% complete</b><div class="mb"><i style="width:${n}%"></i></div>${d<t.length?`<div class="todo">${t.filter(x=>!x[1]).map(x=>`<button class="lk" data-go="${x[2]}">${x[0]}</button>`).join('')}</div>`:'<p class="hint">All done. Save a picture or compare it with your others.</p>'}</div>`}
 function railBox(){const t=todo(),d=t.filter(x=>x[1]).length,n=Math.round(d/t.length*100),f=t.find(x=>!x[1]);return`<div class="rm"><b>${APPS[S.app]} ${n}%</b><div class="mb"><i style="width:${n}%"></i></div>${f?`<button class="lk" data-go="${f[2]}">Next: ${f[0]}</button>`:'<span>All done</span>'}</div>`}
 function form(){
- const p=P(),a=S.app,N=APPS[a],isHl=a=='ig'||a=='tt';if(sel>=p.photos.length)sel=-1;
+ const p=P(),a=S.app,z=mine(),N=APPS[a],isHl=a=='ig'||a=='tt';if(sel>=p.photos.length)sel=-1;
  if(sec=='hl'&&!isHl||sec=='posts'&&!POSTS[a])sec='profile';
  const ae=document.activeElement,ak=ae?.closest?.('#form,#nav,#apps,#quick')&&ae.tagName=='BUTTON'&&[...ae.attributes].find(q=>q.name.startsWith('data-'));
  for(const k of['undo','undo2'])$(k).disabled=!hist.length;for(const k of['redo','redo2'])$(k).disabled=!fut.length;
  $('sets').innerHTML=S.sets.map((s,i)=>`<option value="${i}"${i==S.cur?' selected':''}>${esc(s.label||'Untitled')}</option>`).join('')+'<option value="new">+ New profile</option>';
  $('apps').innerHTML=Object.entries(APPS).map(([k,n])=>`<button data-app="${k}" class="${k==a?'on':''}" aria-pressed="${k==a}">${n}</button>`).join('');
  $('nav').innerHTML=[['home','Home','home'],['profile','Profile','person'],...(isHl?[['hl','Highlights','star']]:[]),...(POSTS[a]?[['posts',a=='sc'?'Stories':a=='tt'?'Videos':'Posts','image']]:[]),['style','Style','drop']].map(([k,n,i])=>`<button data-sec="${k}" class="${k==sec?'on':''}" aria-pressed="${k==sec}">${svg(i)}<span>${n}</span></button>`).join('')+railBox();
- $('quick').innerHTML=`<button data-act="save">Save<span class="wd"> picture</span></button><button data-act="cmp">Compare</button>${a=='sc'?'':`<button data-act="theme">${p.theme=='dark'?'Light':'Dark'}</button>`}<button data-act="view">${p.view=='me'?'As visitor':'As you'}</button>`;
+ $('quick').innerHTML=`<button data-act="save">Save<span class="wd"> picture</span></button><button data-act="cmp">Compare</button>${a=='sc'?'':`<button data-act="theme">${z.theme=='dark'?'Light':'Dark'}</button>`}<button data-act="view">${z.view=='me'?'As visitor':'As you'}</button>`;
  const b=ownB(),fxr=`<div class="fx"><p class="hint" id="fxl">Fancy text changes: ${fxName(lastField)}</p><div class="scroll">${Object.entries(FN).map(([k,n])=>`<button data-fx="${k}">${esc(fancy(n,k))}</button>`).join('')}</div></div>`;
  const cell=(s,i,g,on,x='')=>`<button class="pic${on?' sel':''}" data-i="${i}" data-grid="${g}" aria-label="${g=='lib'?'Photo':'Post'} ${i+1}${x?', '+x:''}" aria-pressed="${!!on}">${th(s)||'<span class="none">No photo</span>'}${x?`<b>${x}</b>`:''}</button>`;
  const R={
  home:()=>`<section><h2 class="bar">Home</h2><div class="mq"><span>★ tap anything on the phone to edit it ★ hold a photo to drag it ★ one profile, five apps ★ put up a good front ★</span></div>${meter()}
  <h3 class="sub">My photos (${p.photos.length})</h3>
  ${p.photos.length?`<div class="pics"><label class="up add">${svg('plus')}<span>Add</span><input type="file" id="f-photos" accept="image/*" multiple data-up="photos" aria-label="Add photos"></label>${p.photos.map((s,i)=>cell(s,i,'lib',i==sel)).join('')}</div>`:`<label class="up drop">${svg('image')}<strong>Add your photos</strong><span>Pick as many as you want</span><input type="file" id="f-photos" accept="image/*" multiple data-up="photos" aria-label="Add photos"></label>`}
- ${CK('Turn new photos into posts for me','auto')}
+ ${a=='ig'||a=='tt'||a=='sc'?CK(`Turn new photos into ${N} ${POSTS[a][1]}`,'auto'):''}
  ${sel>=0?`<div class="box"><h3>Use this photo as</h3><div class="row"><button data-act="toav">Profile picture</button>${a!='ig'?'<button data-act="toban">Banner</button>':''}${isHl?'<button data-act="tohl">Highlight</button>':''}${POSTS[a]?`<button data-act="topost">New ${POSTS[a][0]}</button>`:''}<button data-act="delph">Delete photo</button></div></div>`:p.photos.length?`<div class="row"><button data-act="autofill">Fill empty spots for me</button><button data-act="clearph">Clear photos</button></div>`:''}</section>`,
  profile:()=>`<section><h2 class="bar">Profile</h2>${SL('Profile picture',b+'avatar')}${a!='ig'?SL('Banner',a+'.banner'):''}
  ${TB('About',[['Name',b+'name',{ph:'Your name'}],['Username',b+'user',{ph:'username'}]])}${F('Bio',b+'bio',{area:1,ph:'Say something, or don’t'})}${fxr}
@@ -266,9 +279,9 @@ function form(){
   sc:()=>TB('Details',[['Followers','sc.followers'],['Location chip','sc.loc'],['Second chip','sc.chip'],['Background','sc.color',{type:'color'}]]),
   dc:()=>TB('Status',[['Custom status','dc.status'],['Presence','dc.dot',{opts:[['online','Online'],['idle','Idle'],['dnd','Do not disturb'],['offline','Invisible']]}],['Pronouns','dc.pron']])+TB('Details',[['Server tag','dc.tag'],['Badges (emoji)','dc.badges'],['Orbs','dc.orbs'],['Member since','dc.since']])+CK('Custom profile colors','dc.custom')+(p.dc.custom?TB('Colors',[['Name','dc.nameColor',{type:'color'}],['Top','dc.color',{type:'color'}],['Bottom','dc.color2',{type:'color'}]]):''),
   x:()=>TB('Details',[['Following','x.following'],['Followers','x.followers'],['Location','x.loc'],['Joined','x.joined',{ph:'December 2026'}]])}[a]()}
- ${CK(`Use a different name, bio and picture on ${N}`,`own.${a}.on`)}
+ <h3 class="sub">Sharing</h3><label class="ck"><input type="checkbox" id="f-share"${p.own[a].on?'':' checked'}>Share this with my other apps</label><p class="hint">${p.own[a].on?`Off, so ${N} keeps its own picture, name, bio${isHl?', highlights':''} and look.${sharers().length?` Turn it on to match ${names(sharers())}.`:''}`:sharers().length>1?`Matches ${names(sharers().filter(k=>k!=a))}. Change one and they all change.`:'Nothing else is sharing yet. Turn this on for another app and it will match this one.'}</p>${p.own[a].on?`<div class="row"><select class="btn" id="f-copyfrom" aria-label="Copy a profile from another app"><option value="">Copy from…</option>${APPK.filter(k=>k!=a).map(k=>`<option value="${k}">${APPS[k]}</option>`).join('')}</select><span class="hint">Copies it once. They stay separate.</span></div>`:''}
  <details ${ideas.length?'open':''}><summary>Username ideas</summary><div class="row" style="margin-top:8px"><label class="f">Color<select id="vibe">${Object.keys(WORDS).map(w=>`<option${w==vibe?' selected':''}>${w}</option>`).join('')}</select></label><button data-act="ideas" style="align-self:end">Suggest names</button></div><div class="row" style="margin-top:10px">${ideas.map(w=>`<button data-idea="${w}">${w}</button>`).join('')}</div></details></section>`,
- hl:()=>`<section><h2 class="bar">Highlights</h2><div class="row" style="justify-content:space-between"><h3>How many?</h3><div class="row step"><button data-act="hl-" aria-label="Fewer highlights"${p.hl.length?'':' disabled'}>−</button><b aria-live="polite">${p.hl.length}</b><button data-act="hl+" aria-label="More highlights">+</button></div></div>${p.hl.length?fxr:''}${p.hl.map((h,i)=>`<div class="box">${SL('Cover '+(i+1),`hl.${i}.img`)}${F('Label',`hl.${i}.label`)}<div class="row"><button data-hu="${i}"${i?'':' disabled'}>Move earlier</button><button data-hd="${i}">Remove</button></div></div>`).join('')}</section>`,
+ hl:()=>`<section><h2 class="bar">Highlights</h2><div class="row" style="justify-content:space-between"><h3>How many?</h3><div class="row step"><button data-act="hl-" aria-label="Fewer highlights"${z.hl.length?'':' disabled'}>−</button><b aria-live="polite">${z.hl.length}</b><button data-act="hl+" aria-label="More highlights">+</button></div></div>${z.hl.length?fxr:''}${z.hl.map((h,i)=>`<div class="box">${SL('Cover '+(i+1),`${b}hl.${i}.img`)}${F('Label',`${b}hl.${i}.label`)}<div class="row"><button data-hu="${i}"${i?'':' disabled'}>Move earlier</button><button data-hd="${i}">Remove</button></div></div>`).join('')}</section>`,
  posts:()=>{const L=list(a),[one,mn]=POSTS[a],i=L.findIndex(o=>o.pid==psel),o=L[i],q=`${base(a)}.${i}`,live=L.filter(o=>!o.hide).length,bg=o=>[o.pin&&'Pinned',o.hide&&'Archived'].filter(Boolean).join(', ');
   return`<section><h2 class="bar">${N} ${mn}</h2><div class="row"><button class="go" data-act="newpost">New ${one}</button><label class="up alt">Upload photos<input type="file" id="f-postpics" accept="image/*" multiple data-up="posts" aria-label="Upload photos as ${mn}"></label>${L.length?`<button data-act="many" aria-pressed="${!!many}">${many?'Done':'Select several'}</button>`:''}</div>
   <p class="hint">${L.length?`${live} showing${L.length>live?`, ${L.length-live} archived`:''}. ${many?'Tap the ones you want.':'Tap one to edit it. Hold and drag to reorder.'}`:`No ${mn} yet. Make one here, or upload photos to make several at once.`}</p>
@@ -279,30 +292,34 @@ function form(){
    <div class="row">${a=='sc'?'':'<button data-act="nums">Make up numbers</button>'}<button data-act="ppin">${o.pin?'Unpin':'Pin to top'}</button><button data-act="phide">${o.hide?'Restore':'Archive'}</button></div>
    <div class="row"><button data-act="pearlier"${i?'':' disabled'}>Move earlier</button><button data-act="plater"${i<L.length-1?'':' disabled'}>Move later</button><button data-act="pdup">Duplicate</button>${copyTo(a)}<button data-act="pdel">Delete</button></div></div>`:''}</section>`},
  style:()=>`<section><h2 class="bar">Style</h2><h3 class="sub">Skin</h3><div class="row"><button data-skin="steel" class="${steel()?'on':''}" aria-pressed="${steel()}">Steel</button><button data-skin="y2k" class="${steel()?'':'on'}" aria-pressed="${!steel()}">Y2K</button><button data-audio>AUDIO: OFF</button></div>${steel()?CK('Tint the steel with my color','tint'):''}<h3 class="sub wp">Wallpaper</h3><div class="papers">${Object.keys(PAPER).map(k=>`<button data-paper="${k}" class="${(p.paper||'stars')==k?'sel':''}" aria-pressed="${(p.paper||'stars')==k}"><svg viewBox="0 0 150 150" aria-hidden="true">${PAPER[k]}</svg><span>${k}</span></button>`).join('')}</div>
- ${TB('This profile',[['Label','label'],['Facade color','color',{type:'color'}],['Phone theme','theme',{opts:[['dark','Dark'],['light',a=='dc'?'Lighter gray':'Light']]}],['Seen by','view',{opts:[['me','You'],['them','A visitor']]}],['Clock','time']])}
+ ${TB('This profile',[['Label','label'],['Facade color','color',{type:'color'}],['Screen theme',b+'theme',{opts:[['dark','Dark'],['light',a=='dc'?'Lighter gray':'Light']]}],['Seen by',b+'view',{opts:[['me','You'],['them','A visitor']]}],['Clock',b+'time']])}
  <label class="ck wp"><input type="checkbox" id="f-glit" ${S.noGlit?'':'checked'}>Sparkles</label>
  <div class="row"><button data-act="match">Match colors to photos</button><button data-act="new">New profile</button><button data-act="dup">Duplicate</button><button data-act="delset"${S.sets.length<2?' disabled':''}>Delete profile</button></div>
  <h3 class="sub">Nexus account</h3><div class="row"><button data-acct><span>Sign in</span></button></div><h3 class="sub">Backup</h3><p class="hint">A backup file holds your profiles and photos. Use it to move them without an account.</p><div class="row"><button data-act="backup">Save backup</button><label class="up alt">Open backup<input type="file" id="f-restore" accept=".json,application/json" aria-label="Open backup"></label></div></section>`};
  $('form').innerHTML=R[sec]();const br=$('form').querySelector('.bar');if(br)br.dataset.l=br.textContent.trim()[0];$('stx').textContent=window.facadeStatus?.()||(idb?'SAVED ON THIS DEVICE':'NOT SAVED: PRIVATE BROWSING');window.facadeAudio?.();
  if(ak){const t=document.querySelector(`[${ak.name}="${CSS.escape(ak.value)}"]`);t?.focus({preventScroll:true})}}
+const names=l=>l.map(k=>APPS[k]).join(', ').replace(/, ([^,]*)$/,' and $1');
 const copyTo=(a,off)=>`<select class="btn" data-copy aria-label="Copy to another app"${off?' disabled':''}><option value="">Copy to…</option>${Object.keys(POSTS).filter(k=>k!=a).map(k=>`<option value="${k}">${APPS[k]}</option>`).join('')}</select>`;
 const fxName=p=>{const k=p.split('.');return{name:'Name',bio:'Bio',label:'Highlight label',status:'Custom status',note:'Note',text:S.app=='sc'?'Title':S.app=='x'?'Post text':'Caption'}[k.at(-1)]||'Name'};
-const okFx=p=>/(^|\.)(name|bio|status|note|text)$|^hl\.\d+\.label$/.test(p);
+const okFx=p=>/(^|\.)(name|bio|status|note|text)$|(^|\.)hl\.\d+\.label$/.test(p);
 const all=()=>{for(const a in POSTS){const L=list(a);L.sort((x,y)=>!!y.pin-!!x.pin)}form();draw();save()};
 const edit=f=>{commit(true);f();all()};
 const curPost=()=>list(S.app).find(o=>o.pid==psel);
 function setField(e){const p=e.dataset.b;if(!p)return;commit();let v=e.type=='checkbox'?e.checked:e.type=='range'?+e.value:e.value;
- if(p.startsWith('own.')&&p.endsWith('.on')){const k=S.app,o=P().own[k]||{name:P().name,user:P().user,bio:P().bio,avatar:P().avatar&&{...P().avatar}};o.on=v;P().own[k]=o;return all()}
- put(p,v);if(p=='tint'||p=='dc.custom'||p=='theme'||p=='view')return all();draw();save();if(p=='label')$('sets').options[S.cur].textContent=v||'Untitled';if(e.type=='range'){const i=e.closest('.slot')?.querySelector('.th img'),s=get(p.slice(0,-2));if(i&&s)i.style.objectPosition=`${s.x}% ${s.y}%`}for(const k of['undo','undo2'])$(k).disabled=false;$('redo').disabled=$('redo2').disabled=true}
+ put(p,v);if(p=='tint'||p=='dc.custom'||/(^|\.)(theme|view)$/.test(p))return all();draw();save();if(p=='label')$('sets').options[S.cur].textContent=v||'Untitled';if(e.type=='range'){const i=e.closest('.slot')?.querySelector('.th img'),s=get(p.slice(0,-2));if(i&&s)i.style.objectPosition=`${s.x}% ${s.y}%`}for(const k of['undo','undo2'])$(k).disabled=false;$('redo').disabled=$('redo2').disabled=true}
 $('form').addEventListener('input',e=>{const t=e.target;if(t.id=='vibe'){vibe=t.value;mkIdeas();form();return}if(t.id=='f-glit'){S.noGlit=!t.checked;glit();save();return}setField(t)});
 $('form').addEventListener('focusin',e=>{const p=e.target.dataset?.b;if(p&&okFx(p)){lastField=p;if($('fxl'))$('fxl').textContent='Fancy text changes: '+fxName(p)}});
+// what you see never changes when you flip the switch, except to match apps that already share
+function share(on){const a=S.app,first=!sharers().length;edit(()=>{const p=P();if(on){if(first)for(const k of SOLO)p[k]=structuredClone(p.own[a][k]);p.own[a].on=false}else p.own[a]=solo(p)});toast(!on?`${APPS[a]} is separate again.`:first?'On. Turn it on for another app to match them.':`${APPS[a]} now matches ${names(sharers().filter(k=>k!=a))}.`)}
 $('form').addEventListener('change',async e=>{const t=e.target;
+ if(t.id=='f-share')return share(t.checked);
+ if(t.id=='f-copyfrom'){const k=t.value;if(!k)return;edit(()=>{P().own[S.app]=solo(src(P(),k))});toast(`Copied from ${APPS[k]}`);return}
  if(t.dataset.copy!=null&&t.value){const to=t.value,src=many?list(S.app).filter(o=>many.has(o.pid)):[curPost()];edit(()=>{list(to).push(...src.map(o=>({...structuredClone(o),pid:uid(),pin:false})));many=null});toast(`Copied to ${APPS[to]}`);return}
  if(t.id=='f-restore')return restore(t.files[0]);
  const p=t.dataset?.up;if(!p)return;const fs=[...t.files];if(!fs.length)return;const who=P().id,app=S.app;toast(fs.length>1?`Adding ${fs.length} photos…`:'Adding photo…');
  const ids=[];for(const f of fs)ids.push(await addFile(f));const ok=ids.filter(Boolean),i=S.sets.findIndex(s=>s.id==who);if(!ok.length||i<0){toast('That file couldn’t be opened as a photo.');return}
  const back=S.cur;S.cur=i;commit(true);const first=!P().photos.length;
- if(p=='photos'||p=='posts'){P().photos.push(...ok.map(k=>slot(k)));if(p=='posts')list(app).push(...ok.map(k=>mk(slot(k))));else if(P().auto)for(const a of['ig','tt','sc'])list(a).push(...ok.map(k=>mk(slot(k))))}else put(p,slot(ok[0]));
+ if(p=='photos'||p=='posts'){P().photos.push(...ok.map(k=>slot(k)));if(p=='posts')list(app).push(...ok.map(k=>mk(slot(k))));else if(P().auto&&/ig|tt|sc/.test(app))list(app).push(...ok.map(k=>mk(slot(k))))}else put(p,slot(ok[0]));
  if(first&&P().color==HUE&&P().photos.length){const c=tint();if(c)P().color=mix(c,'#000000',.2)}S.cur=back;all();toast(ok.length<ids.length?`${ids.length-ok.length} couldn’t be opened. The rest are in.`:ok.length>1?`${ok.length} photos added`:'Photo added')});
 /* drag to reorder: mouse drags right away, touch after a short hold */
 let dg=null,noClick=false;const endDrag=()=>{if(!dg)return;clearTimeout(dg.tm);dg.gh?.remove();dg.t.classList.remove('lift');document.querySelector('.over')?.classList.remove('over');dg=null};
@@ -319,15 +336,15 @@ function nums(o){const a=S.app,f=String(P()[a].followers||''),m=parseFloat(f.rep
 const move=(L,i,d)=>{[L[i],L[i+d]]=[L[i+d],L[i]]};const psi=()=>list(S.app).findIndex(o=>o.pid==psel);
 const useSel=()=>{const s=P().photos[sel];return slot(s.id,s.x,s.y,s.z)};
 const ACT={save:()=>savePic(),cmp:()=>compare(),
- theme:()=>edit(()=>{P().theme=P().theme=='dark'?'light':'dark'}),view:()=>edit(()=>{P().view=P().view=='me'?'them':'me'}),
+ theme:()=>edit(()=>{const z=mine();z.theme=z.theme=='dark'?'light':'dark'}),view:()=>edit(()=>{const z=mine();z.view=z.view=='me'?'them':'me'}),
  new:()=>edit(()=>{S.sets.push(blank(S.sets.length+1));S.cur=S.sets.length-1;fresh();sec='home'}),
  dup:()=>{edit(()=>{const n=structuredClone(P());n.id=uid();n.label+=' copy';S.sets.splice(S.cur+1,0,n);S.cur++;fresh()});toast('Copied. You’re editing the copy.')},
  delset:()=>{edit(()=>{S.sets.splice(S.cur,1);S.cur=Math.max(0,S.cur-1);fresh()});toast('Profile deleted. Undo brings it back.')},
  delph:()=>edit(()=>{P().photos.splice(sel,1);sel=-1}),clearph:()=>{edit(()=>{P().photos=[];sel=-1});toast('Photos cleared. Posts keep their pictures.')},
- toav:()=>{edit(()=>put(ownB()+'avatar',useSel()));toast('Profile picture set')},toban:()=>{edit(()=>{P()[S.app].banner=useSel()});toast('Banner set')},tohl:()=>{edit(()=>P().hl.push({label:'new',img:useSel()}));toast('Highlight added')},
+ toav:()=>{edit(()=>put(ownB()+'avatar',useSel()));toast('Profile picture set')},toban:()=>{edit(()=>{P()[S.app].banner=useSel()});toast('Banner set')},tohl:()=>{edit(()=>mine().hl.push({label:'new',img:useSel()}));toast('Highlight added')},
  topost:()=>{edit(()=>{const o=mk(useSel());list(S.app).unshift(o);psel=o.pid;sec='posts'});},
- autofill:()=>{edit(()=>{const p=P(),n=p.photos.length;let i=0;const nx=()=>{const s=p.photos[i++%n];return slot(s.id,s.x,s.y,s.z)};if(!p.avatar)p.avatar=nx();for(const k of['tt','sc','dc','x'])if(!p[k].banner)p[k].banner=nx();if(!p.hl.length)for(let j=0;j<Math.min(3,n);j++)p.hl.push({label:'new',img:nx()});for(const h of p.hl)h.img??=nx();for(const a of['ig','tt','sc'])if(!p.posts[a].length)p.posts[a]=p.photos.map(s=>mk(slot(s.id,s.x,s.y,s.z)))});toast('Filled in. Undo if you don’t like it.')},
- 'hl+':()=>edit(()=>{const n=P().hl.length,s=P().photos[n%(P().photos.length||1)];P().hl.push({label:'new',img:s?slot(s.id):null})}),'hl-':()=>edit(()=>P().hl.pop()),
+ autofill:()=>{edit(()=>{const p=P(),n=p.photos.length;let i=0;const nx=()=>{const s=p.photos[i++%n];return slot(s.id,s.x,s.y,s.z)};const z=mine(),a=S.app;if(!z.avatar)z.avatar=nx();if(a!='ig'&&!p[a].banner)p[a].banner=nx();if(a=='ig'||a=='tt'){if(!z.hl.length)for(let j=0;j<Math.min(3,n);j++)z.hl.push({label:'new',img:nx()});for(const h of z.hl)h.img??=nx()}if(p.posts[a]&&!p.posts[a].length)p.posts[a]=p.photos.map(s=>mk(slot(s.id,s.x,s.y,s.z)))});toast('Filled in. Undo if you don’t like it.')},
+ 'hl+':()=>edit(()=>{const n=mine().hl.length,s=P().photos[n%(P().photos.length||1)];mine().hl.push({label:'new',img:s?slot(s.id):null})}),'hl-':()=>edit(()=>mine().hl.pop()),
  newpost:()=>{edit(()=>{const o=mk(null);if(S.app=='x')o.date='now';list(S.app).unshift(o);psel=o.pid;many=null});show($('ped'));spot('post:'+psel)},
  many:()=>{many=many?null:new Set();form()},
  openpost:()=>{op=psel;$('view').scrollTop=0;form();draw()},closepost:()=>{op=null;$('view').scrollTop=0;form();draw()},
@@ -336,7 +353,7 @@ const ACT={save:()=>savePic(),cmp:()=>compare(),
  pdup:()=>edit(()=>{const i=psi(),o={...structuredClone(curPost()),pid:uid()};list(S.app).splice(i+1,0,o);psel=o.pid}),
  pdel:()=>{edit(()=>{list(S.app).splice(psi(),1);psel=op=null});toast('Deleted. Undo brings it back.')},
  ideas:()=>{mkIdeas();form()},
- match:()=>{const t=tint();if(!t)return toast('Add a photo first.');edit(()=>{const p=P();p.color=mix(t,'#000000',.2);p.sc.color=mix(t,'#000000',.6);p.dc.color=mix(t,'#000000',.6);p.dc.color2=mix(t,'#000000',.8);p.dc.nameColor=mix(t,'#ffffff',.5)})},
+ match:()=>{const t=tint();if(!t)return toast('Add a photo first.');edit(()=>{const p=P();p.color=mix(t,'#000000',.2);if(S.app=='sc')p.sc.color=mix(t,'#000000',.6);if(S.app=='dc'){p.dc.color=mix(t,'#000000',.6);p.dc.color2=mix(t,'#000000',.8);p.dc.nameColor=mix(t,'#ffffff',.5)}})},
  backup:async()=>{const im={};for(const k of new Set((JSON.stringify(S).match(/"id":"u[^"]+"/g)||[]).map(q=>q.slice(6,-1))))if(url(k))im[k]=url(k);putFile('facade-backup.json',new Blob([JSON.stringify({facade:1,state:S,img:im})],{type:'application/json'}),'Backup saved')}};
 async function restore(f){if(!f)return;try{const j=JSON.parse(await f.text());if(!j.facade||!j.state?.sets?.length)throw 0;for(const[k,u]of Object.entries(j.img||{}))if(/^u\w+$/.test(k)&&/^data:image\/(jpeg|png|webp);base64,/.test(u)&&await loadUrl(k,u))await tx('img','readwrite',o=>o.put(u,k)).catch(()=>{});
  const c=clean(j.state);edit(()=>{for(const s of c.sets){s.id=uid();for(const a in POSTS)for(const o of a=='x'?s.x.posts:s.posts[a])o.pid=uid();S.sets.push(s)}S.cur=S.sets.length-c.sets.length;fresh()});toast(`${c.sets.length} profile${c.sets.length>1?'s':''} added from your backup`)}catch{toast('That isn’t a Facade backup file.')}}
@@ -344,28 +361,28 @@ const fresh=()=>{sel=-1;psel=op=many=null;ideas=[];lastField='name';$('view').sc
 const spot=k=>setTimeout(()=>{const h=hits.find(q=>q[4]==k||(k=='hl'&&/hl/.test(q[4])));if(h&&!op)$('view').scrollTop=Math.max(0,h[1]*$('view').clientWidth/W-(innerWidth<720?48:140))},90);
 const show=el=>{if(!el)return;el.scrollIntoView({block:'start',behavior:'auto'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')};
 /* tap the phone, land on the right field */
-function jump(k){const i=k.indexOf(':'),t=i<0?k:k.slice(0,i),v=k.slice(i+1);many=null;lastField=t=='hl'?`hl.${v}.label`:'name';
+function jump(k){const i=k.indexOf(':'),t=i<0?k:k.slice(0,i),v=k.slice(i+1);many=null;lastField=t=='hl'?ownB()+`hl.${v}.label`:'name';
  if(t=='back'){op=null;$('view').scrollTop=0;form();return draw()}
  if(t=='newhl'){sec='hl';document.body.classList.add('open');return ACT['hl+']()}
  if(t=='newpost'){sec='posts';document.body.classList.add('open');return ACT.newpost()}
  if(t=='sec')sec=v;else if(t=='post'){sec='posts';psel=v}else if(t=='hl')sec='hl';else sec='profile';
  document.body.classList.add('open');form();
  if(t=='post')return show($('ped'));if(t=='sec'){$('edit').scrollTop=0;return}
- const el=$(id(t=='hl'?`hl.${v}.label`:t=='f'&&/^(name|user|bio)$/.test(v)?ownB()+v:v));if(!el)return;show(el.closest('.box,.slot,.f')||el);if(t!='slot')el.focus({preventScroll:true})}
-$('view').addEventListener('click',e=>{const r=$('cv').getBoundingClientRect(),k=W/r.width,x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k;for(let i=hits.length;i--;){const[a,b,w,h,c]=hits[i];if(x>=a&&x<=a+w&&y>=b&&y<=b+h)return jump(c)}});
+ const el=$(id(t=='hl'?ownB()+`hl.${v}.label`:t=='f'&&/^(name|user|bio)$/.test(v)?ownB()+v:v));if(!el)return;show(el.closest('.box,.slot,.f')||el);if(t!='slot')el.focus({preventScroll:true})}
+$('view').addEventListener('click',e=>{const r=$('cv').getBoundingClientRect(),k=W/r.width,x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k+y0;for(let i=hits.length;i--;){const[a,b,w,h,c]=hits[i];if(x>=a&&x<=a+w&&y>=b&&y<=b+h)return jump(c)}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.act)ACT[d.act]();else if(d.go)jump(d.go);
- else if(d.sec){const o=document.body.classList;if(sec==d.sec&&o.contains('open'))o.remove('open');else{o.add('open');if(sec!=d.sec){sec=d.sec;many=null;lastField=sec=='hl'?'hl.0.label':'name';$('edit').scrollTop=0}if(innerWidth<720)sec=='hl'?spot('hl'):sec=='profile'&&($('view').scrollTop=0)}form()}
+ else if(d.sec){const o=document.body.classList;if(sec==d.sec&&o.contains('open'))o.remove('open');else{o.add('open');if(sec!=d.sec){sec=d.sec;many=null;lastField=sec=='hl'?ownB()+'hl.0.label':'name';$('edit').scrollTop=0}if(innerWidth<720)sec=='hl'?spot('hl'):sec=='profile'&&($('view').scrollTop=0)}form()}
  else if(d.app){S.app=d.app;psel=op=many=null;lastField='name';$('view').scrollTop=0;all()}
  else if(d.i!=null&&d.grid){if(noClick)return;const i=+d.i;if(d.grid=='lib'){sel=sel==i?-1:i;form();return}const o=list(S.app)[i];if(many){many.has(o.pid)?many.delete(o.pid):many.add(o.pid);form();return}psel=psel==o.pid?null:o.pid;if(op){op=psel;draw()}lastField=`${base(S.app)}.${i}.text`;form();if(psel){$('ped').scrollIntoView({block:'nearest'});spot('post:'+psel)}}
  else if(d.bulk){const L=list(S.app),h=L.filter(o=>many.has(o.pid));if(d.bulk=='all'){many=new Set(many.size==L.length?[]:L.map(o=>o.pid));return form()}
   if(d.bulk=='del'){edit(()=>{const k=many;put(base(S.app),L.filter(o=>!k.has(o.pid)));many=null;psel=op=null});toast(`${h.length} deleted. Undo brings them back.`)}else edit(()=>{const k=d.bulk,on=!h.every(o=>o[k]);h.forEach(o=>o[k]=on)})}
  else if(d.skin){S.skin=d.skin;all()}
  else if(d.paper)edit(()=>{P().paper=d.paper});
- else if(d.fx){let p=lastField;if(!okFx(p)||get(p)==null||sec=='profile'&&/posts|hl/.test(p))p='name';if(sec=='posts'&&curPost())p=`${base(S.app)}.${psi()}.text`;if(!p.includes('.'))p=ownB()+p;edit(()=>put(p,fancy(get(p),d.fx)))}
+ else if(d.fx){let p=lastField;if(!okFx(p)||get(p)==null||sec=='profile'&&/posts|hl/.test(p))p='name';if(sec=='posts'&&curPost())p=`${base(S.app)}.${psi()}.text`;if(/^(name|bio)$/.test(p))p=ownB()+p;edit(()=>put(p,fancy(get(p),d.fx)))}
  else if(d.idea)edit(()=>put(ownB()+'user',d.idea));
- else if(d.hd!=null)edit(()=>P().hl.splice(+d.hd,1));
- else if(d.hu!=null)edit(()=>move(P().hl,+d.hu,-1));
+ else if(d.hd!=null)edit(()=>mine().hl.splice(+d.hd,1));
+ else if(d.hu!=null)edit(()=>move(mine().hl,+d.hu,-1));
  else if(d.clear)edit(()=>put(d.clear,null));
  else if(d.pick){open_('Pick a photo',`<div class="pics">${P().photos.map((s,i)=>`<button class="pic" data-use="${i}" aria-label="Photo ${i+1}">${th(s)}</button>`).join('')}</div>`);$('dlgBody').onclick=v=>{const u=v.target.closest('[data-use]');if(!u)return;const s=P().photos[+u.dataset.use];$('dlg').close();edit(()=>put(d.pick,slot(s.id,s.x,s.y,s.z)))}}});
 $('sets').onchange=e=>{if(e.target.value=='new')return ACT.new();S.cur=+e.target.value;fresh();all()};
@@ -394,7 +411,7 @@ let isReady;const ready=new Promise(r=>isReady=r);
 form();draw();glit();try{const n=(+localStorage.getItem('facade-hits')||0)+1;localStorage.setItem('facade-hits',n);$('led').textContent=String(n).padStart(6,'0')}catch{$('cnt').hidden=true}
 new ResizeObserver(()=>top_()).observe($('phone'));
 const dz=$('edit');dz.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()});dz.addEventListener('drop',e=>{const f=e.dataTransfer.files;const i=$('f-photos')||$('f-postpics');if(!f.length||!i)return;e.preventDefault();i.files=f;i.dispatchEvent(new Event('change',{bubbles:true}))});
-(async()=>{idb=await openDB();try{const s=await tx('kv','readonly',o=>o.get('state'));if(s&&!hist.length){const j=JSON.parse(s);if(j.sets?.length){S=clean(j);S.cur=Math.min(S.cur,S.sets.length-1);
+(async()=>{idb=await openDB();try{navigator.storage?.persist?.()}catch{}try{const s=await tx('kv','readonly',o=>o.get('state'));if(s&&!hist.length){const j=JSON.parse(s);if(j.sets?.length){S=clean(j);S.cur=Math.min(S.cur,S.sets.length-1);
   const keep=new Set((s.match(/"id":"u[^"]+"/g)||[]).map(q=>q.slice(6,-1)));const ks=await tx('img','readonly',o=>o.getAllKeys())||[];
   for(const k of ks){if(keep.has(k)){const u=await tx('img','readonly',o=>o.get(k));await loadUrl(k,u)}else tx('img','readwrite',o=>o.delete(k)).catch(()=>{})}
   form();draw();glit()}}}catch{}isReady()})();

@@ -16,7 +16,7 @@
 
 <img src="assets/readme/phones.webp" alt="The same profile previewed on Instagram, TikTok, Snapchat, Discord and X" width="100%">
 
-Type your name, bio and username once, drop in your photos, and flip between apps to see how it looks on each one.
+Every app gets its own name, picture, bio and highlights. Want them to match? Turn on sharing for the ones you pick.
 
 ## What you can do
 

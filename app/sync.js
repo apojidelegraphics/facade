@@ -15,7 +15,7 @@ const canon=v=>Array.isArray(v)?'['+v.map(x=>canon(x??null)).join()+']':v&&typeo
 const hash=p=>{const{m,...r}=p,s=canon(r);let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return(a>>>0).toString(36)+(b>>>0).toString(36)+s.length.toString(36)};
 const seen=new Map(),mark=t=>{for(const p of A.state().sets){const h=hash(p);if(seen.get(p.id)!==h){if(t)p.m=Date.now();seen.set(p.id,h)}}};
 const plain=p=>JSON.parse(JSON.stringify(p).replace(/\\u0000/g,'').replace(/\\ud[89a-f][0-9a-f]{2}/gi,''));
-const isBlank=p=>!p.name&&!p.user&&!p.bio&&!p.avatar&&!p.photos.length&&!p.hl.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length;
+const isBlank=p=>[p,...Object.values(p.own)].every(o=>!o.name&&!o.user&&!o.bio&&!o.avatar&&!o.hl?.length)&&!p.photos.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length;
 const active=()=>user&&M&&M.on&&M.user===user.id;
 
 /* ---------- sync ---------- */
