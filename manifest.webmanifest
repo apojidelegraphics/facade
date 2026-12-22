@@ -1,0 +1,1 @@
+{"name":"Facade","short_name":"Facade","description":"Build your whole profile before anyone sees it.","start_url":"./app/","scope":"./","display":"standalone","background_color":"#7787a6","theme_color":"#7787a6","icons":[{"src":"assets/icon-180.png","sizes":"180x180","type":"image/png"},{"src":"assets/icon-512.png","sizes":"512x512","type":"image/png"}]}
