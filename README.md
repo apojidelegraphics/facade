@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://apojidelegraphics.github.io/facade/"><img src="assets/readme/banner.webp" alt="Facade, a profile construction kit. Put up a good front." width="100%"></a>
+  <a href="https://apojidelegraphics.github.io/facade/"><img src="assets/readme/banner.webp" alt="Facade, a profile manager. Put up a good front." width="100%"></a>
 </p>
 
 <p align="center">
