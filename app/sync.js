@@ -5,7 +5,12 @@ const A=window.FacadeApp,lib=window.supabase;if(!A||!lib)return;
 const URL_='https://yzbnxpkuhlxsuwzbjifx.supabase.co',KEY='sb_publishable_LY-EZORCvEQqW6AeQC5a8w_Z7wmeyjn';// publishable: safe in a web page, row-level security protects the data
 // same storage key as Nexus on the web, which shares this address, so one sign-in covers both
 const sb=lib.createClient(URL_,KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'nexus-try-auth'}});
-const $=i=>document.getElementById(i),esc=A.esc,BK='facade-photos';
+const $=i=>document.getElementById(i),esc=A.esc,BK='facade-photos',SH='facade-shared';
+/* someone opened a view-only link: show it and touch nothing else in this browser */
+if(A.VIEW){const v=lib.createClient(URL_,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'facade-view'}}),b=$('vbar');
+ A.ready.then(()=>v.rpc('facade_link_get',{p_id:A.VIEW})).then(async({data,error})=>{if(error)throw error;if(!data){b.firstElementChild.textContent='This link has ended or was turned off.';return}
+  const im={};for(const k of new Set((JSON.stringify(data.data).match(/"id":"u[a-z0-9]+"/g)||[]).map(x=>x.slice(6,-1))))im[k]=`${URL_}/storage/v1/object/public/${SH}/${A.VIEW}/${k}.jpg`;
+  await A.view(data.data,data.apps.filter(a=>A.APPS[a]),im);b.firstElementChild.textContent='A mockup, not a real profile. Tap around to look.'}).catch(()=>{b.firstElementChild.textContent='Couldn’t open this link. Check your connection and reload.'});return}
 let user=null,guest=false,me={},st='off',lastOk=0,busy=false,again=false,timer=0,missed=new Set(),swept=false,mode='in',M=null;
 const fresh=u=>({user:u||null,on:true,keep:true,rev:{},up:[]});
 const saveM=()=>A.kvPut('sync',JSON.stringify(M)).catch(()=>{});
@@ -15,7 +20,7 @@ const canon=v=>Array.isArray(v)?'['+v.map(x=>canon(x??null)).join()+']':v&&typeo
 const hash=p=>{const{m,...r}=p,s=canon(r);let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return(a>>>0).toString(36)+(b>>>0).toString(36)+s.length.toString(36)};
 const seen=new Map(),mark=t=>{for(const p of A.state().sets){const h=hash(p);if(seen.get(p.id)!==h){if(t)p.m=Date.now();seen.set(p.id,h)}}};
 const plain=p=>JSON.parse(JSON.stringify(p).replace(/\\u0000/g,'').replace(/\\ud[89a-f][0-9a-f]{2}/gi,''));
-const isBlank=p=>[p,...Object.values(p.own)].every(o=>!o.name&&!o.user&&!o.bio&&!o.avatar&&!o.hl?.length)&&!p.photos.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length;
+const isBlank=p=>[p,...Object.values(p.own)].every(o=>!o.name&&!o.user&&!o.bio&&!o.avatar&&!o.hl?.length)&&!p.photos.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length&&!Object.values(p.stories||{}).some(l=>l.length);
 const active=()=>user&&M&&M.on&&M.user===user.id;
 
 /* ---------- sync ---------- */
@@ -64,6 +69,38 @@ async function photos(){const uid=user.id,R=refs();
  if(!swept){swept=true;const{data}=await sb.storage.from(BK).list(uid,{limit:1000});const old=(data||[]).filter(f=>!R.has(f.name.replace('.jpg',''))&&Date.now()-Date.parse(f.created_at)>864e5).map(f=>`${uid}/${f.name}`);if(old.length)await sb.storage.from(BK).remove(old)}}
 async function dropPhotos(){const{data,error}=await sb.storage.from(BK).list(user.id,{limit:1000});if(error)throw error;if(data.length){const q=await sb.storage.from(BK).remove(data.map(f=>`${user.id}/${f.name}`));if(q.error)throw q.error}M.up=[];saveM()}
 
+/* ---------- view-only links ---------- */
+const linkUrl=k=>location.origin+location.pathname+'#v='+k;
+async function dropLink(k){const{data,error}=await sb.storage.from(SH).list(k,{limit:200});if(error)throw error;if(data.length){const q=await sb.storage.from(SH).remove(data.map(f=>`${k}/${f.name}`));if(q.error)throw q.error}const q=await sb.from('facade_links').delete().eq('id',k);if(q.error)throw q.error}
+async function links(){const{data,error}=await sb.from('facade_links').select('id,profile_id,title,apps,expires_at').order('created_at',{ascending:false});if(error)throw error;const now=Date.now(),old=data.filter(l=>Date.parse(l.expires_at)<now);for(const l of old)await dropLink(l.id).catch(()=>{});return data.filter(l=>!old.includes(l))}
+// only what a visitor could see goes into a link: chosen apps, no library, no archived posts, no unsaved stories, no clips
+function forLink(p,apps){const o=A.blank(1),q=JSON.parse(JSON.stringify(p)),used=new Set();o.color=q.color;
+ for(const a of apps){const z=A.src(q,a);o.own[a]={on:true,name:z.name,user:z.user,bio:z.bio,avatar:z.avatar,hl:a=='ig'||a=='tt'?z.hl:[],theme:z.theme,view:'them',time:z.time};o[a]=q[a];for(const h of o.own[a].hl)for(const s of h.s||[])used.add(s);if(o.posts[a])o.posts[a]=q.posts[a].filter(x=>!x.hide);if(a=='x')o.x.posts=q.x.posts.filter(x=>!x.hide)}
+ for(const a of['ig','tt'])o.stories[a]=q.stories[a].filter(s=>used.has(s.sid)||s.live&&apps.includes(a)).map(s=>({...s,live:s.live&&apps.includes(a)}));
+ return plain(JSON.parse(JSON.stringify(o,(k,v)=>k=='v'&&/^v/.test(v)||k=='d'?undefined:v)))}
+async function saveLink(id,apps,days){const p=A.state().sets[A.state().cur],data=forLink(p,apps),ids=[...new Set((JSON.stringify(data).match(/"id":"u[a-z0-9]+"/g)||[]).map(s=>s.slice(6,-1)))].filter(A.has);
+ if(ids.length>80)throw Error(`A link holds 80 pictures and this has ${ids.length}. Pick fewer apps or archive some posts.`);
+ const{data:q,error}=await sb.rpc('facade_link_save',{p_id:id||null,p_profile:p.id,p_title:p.label||'Profile',p_apps:apps,p_data:data,p_days:days});if(error)throw error;
+ if(!q.ok)throw Error(q.error=='too_many'?'You have 10 links. Turn one off first.':q.error=='gone'?'That link is already off.':'Sign in first.');
+ try{const l=await sb.storage.from(SH).list(q.id,{limit:200});if(l.error)throw l.error;const have=new Set(l.data.map(f=>f.name.slice(0,-4)));let n=0;
+  const gone=[...have].filter(k=>!ids.includes(k));if(gone.length)await sb.storage.from(SH).remove(gone.map(k=>`${q.id}/${k}.jpg`));
+  for(const k of ids){if(have.has(k))continue;say_(`Sending picture ${++n} of ${ids.length}…`);const u=await sb.storage.from(SH).upload(`${q.id}/${k}.jpg`,await small(A.url(k)),{contentType:'image/jpeg',cacheControl:'3600'});if(u.error)throw u.error}}
+ catch(e){if(!id)await dropLink(q.id).catch(()=>{});throw e}
+ return q.id}
+const say_=t=>{const e=$('lkS');if(e)e.textContent=t};
+async function linkBox(made){if(!user){mode='in';panel();A.toast('Sign in with Nexus to make a link.');return}
+ const S=A.state(),p=S.sets[S.cur];A.open('Share a link','<div id="lkb"><p class="hint">Loading…</p></div>');let L;try{L=await links()}catch(e){$('lkb').innerHTML='<p class="err">Couldn’t reach Nexus. Check your connection.</p>';return}
+ if(!$('lkb'))return;const left=e=>{const d=Math.ceil((Date.parse(e)-Date.now())/864e5);return d<2?'ends within a day':`ends in ${d} days`};
+ $('lkb').innerHTML=`<p>Friends can look and tap around. They can’t change anything or see your account.</p><h3>Show these apps</h3><div>${Object.entries(A.APPS).map(([k,n])=>`<label class="ck"><input type="checkbox" name="lkA" value="${k}"${k==S.app?' checked':''}>${n}</label>`).join('')}</div>
+ <label class="f">Link ends after<select id="lkD"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label><div class="row"><button class="go" data-lk="new">Make a link</button></div><p id="lkS" class="hint" role="status">Uploads the pictures in those apps. Anyone who has the link can see them.</p>
+ ${L.map(l=>`<div class="box"><h3>${esc(l.title)}: ${l.apps.map(a=>A.APPS[a]).join(', ')}</h3><input readonly aria-label="Link" value="${esc(linkUrl(l.id))}"><p class="hint">${l.id===made?'Ready, ':'This '}${left(l.expires_at)}.</p><div class="row"><button data-lk="copy" data-k="${l.id}">Copy</button>${navigator.share?`<button data-lk="send" data-k="${l.id}">Send</button>`:''}${l.profile_id===p.id?`<button data-lk="up" data-k="${l.id}" data-apps="${l.apps.join()}">Update it</button>`:''}<button data-lk="off" data-k="${l.id}">Turn off</button></div></div>`).join('')}`}
+document.addEventListener('facade-link',()=>linkBox());
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-lk]');if(!b)return;const k=b.dataset.k,t=b.dataset.lk;
+ if(t=='copy'){const i=b.closest('.box').querySelector('input');try{await navigator.clipboard.writeText(linkUrl(k));A.toast('Link copied')}catch{i.select();A.toast('Press copy on the selected link.')}return}
+ if(t=='send')return navigator.share({title:'Facade mockup',url:linkUrl(k)}).catch(()=>{});
+ const D=+$('lkD').value,apps=t=='up'?b.dataset.apps.split(','):[...document.querySelectorAll('[name=lkA]:checked')].map(x=>x.value);if(t!='off'&&!apps.length)return say_('Pick at least one app.');
+ b.disabled=true;try{if(t=='off'){await dropLink(k);A.toast('Link turned off');return linkBox()}const id=await saveLink(t=='up'?k:null,apps,D);A.toast(t=='up'?'Link updated':'Link ready');linkBox(id)}catch(x){say_(nice(x));b.disabled=false}});
+
 /* ---------- what the page shows ---------- */
 const ago=()=>{const s=(Date.now()-lastOk)/1e3;return s<60?'JUST NOW':s<3600?Math.floor(s/60)+' MIN AGO':'TODAY'};
 const line=()=>!user?null:!M||M.user!==user.id?'SYNC: WAITING FOR YOU':!M.on?'SYNC: OFF':st==='busy'?'SYNC: ON // SAVING':st==='offline'?'SYNC: ON // OFFLINE, WILL RETRY':st==='error'?'SYNC: ON // COULDN’T SAVE, WILL RETRY':'SYNC: ON'+(lastOk?' // SAVED '+ago():'');
@@ -97,7 +134,7 @@ document.addEventListener('click',async e=>{
  if(k==='now'){missed.clear();await sync();paint()}
  if(k==='out'||k==='outrm'){if(k==='outrm'){if(!sure(b,'Clear this browser?'))return;await sync();if(active()&&st!=='ok')return say('Couldn’t save your latest changes, so nothing was cleared. Try again when you’re online.')}const rm=k==='outrm';await sb.auth.signOut({scope:'local'});if(rm)reset(null);A.close();A.toast('Signed out')}
  if(k==='delph'){if(!sure(b,'Delete uploaded photos?'))return;M.keep=true;await dropPhotos();panel();A.toast('Uploaded photos deleted. This device still has its own.')}
- if(k==='wipe'){if(!sure(b,'Delete it all? This can’t be undone'))return;M.on=false;saveM();await dropPhotos();const{error}=await sb.from('facade_profiles').delete().eq('user_id',user.id);if(error)throw error;M.rev={};saveM();set('off');panel();A.toast('Deleted from your account. Syncing is off.')}
+ if(k==='wipe'){if(!sure(b,'Delete it all? This can’t be undone'))return;M.on=false;saveM();await dropPhotos();for(const l of await links())await dropLink(l.id);const{error}=await sb.from('facade_profiles').delete().eq('user_id',user.id);if(error)throw error;M.rev={};saveM();set('off');panel();A.toast('Deleted from your account. Syncing is off.')}
  }catch(x){say(nice(x))}});
 document.addEventListener('change',e=>{if(!M)return;if(e.target.id==='acOn'){M.on=e.target.checked;saveM();paint();if(M.on)sync()}if(e.target.id==='acK'){M.keep=e.target.checked;saveM();panel();if(!M.keep)soon(200)}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='acF'&&e.target.id!=='acR')return;e.preventDefault();const g=e.target.querySelector('.go');g.disabled=true;say('');

@@ -28,6 +28,10 @@ Every app gets its own name, picture, bio and highlights. Want them to match? Tu
 | **Manage posts** | Pin, archive, reorder, duplicate, or copy a post to another app |
 | **See it open** | View any post full screen, the way a visitor would |
 | **Plan the details** | Highlights, banners, notes, bios, badges and fancy fonts |
+| **Make stories** | Add text, stickers and songs, watch them play, and save them to highlights |
+| **Post more than one** | Several photos or a short video in one post |
+| **Drag and crop** | Drop a photo right on the phone, then drag or pinch to crop it |
+| **Share it** | Send a friend a view-only link that ends when you say |
 | **Compare** | Line up all your profiles, or one profile on every app |
 | **Save it** | Export one screen or the whole profile as a picture |
 | **Pick a skin** | Steel or Y2K, with an optional tint from your photos |
@@ -69,6 +73,7 @@ Then open http://localhost:8000.
 | `assets/art.js`, `assets/sound.js` | Background artwork and click sounds, made in code |
 | `assets/vendor/` | supabase-js, kept here so no outside scripts load |
 | `supabase/facade-v1.1.sql` | The table, photo folder and access rules syncing uses |
+| `supabase/facade-v1.3.sql` | The same for view-only links |
 
 </details>
 
