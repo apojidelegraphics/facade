@@ -75,8 +75,8 @@ async function dropLink(k){const{data,error}=await sb.storage.from(SH).list(k,{l
 async function links(){const{data,error}=await sb.from('facade_links').select('id,profile_id,title,apps,expires_at').order('created_at',{ascending:false});if(error)throw error;const now=Date.now(),old=data.filter(l=>Date.parse(l.expires_at)<now);for(const l of old)await dropLink(l.id).catch(()=>{});return data.filter(l=>!old.includes(l))}
 // only what a visitor could see goes into a link: chosen apps, no library, no archived posts, no unsaved stories, no clips
 function forLink(p,apps){const o=A.blank(1),q=JSON.parse(JSON.stringify(p)),used=new Set();o.color=q.color;
- for(const a of apps){const z=A.src(q,a);o.own[a]={on:true,name:z.name,user:z.user,bio:z.bio,avatar:z.avatar,hl:a=='ig'||a=='tt'?z.hl:[],theme:z.theme,view:'them',time:z.time};o[a]=q[a];for(const h of o.own[a].hl)for(const s of h.s||[])used.add(s);if(o.posts[a])o.posts[a]=q.posts[a].filter(x=>!x.hide);if(a=='x')o.x.posts=q.x.posts.filter(x=>!x.hide)}
- for(const a of['ig','tt'])o.stories[a]=q.stories[a].filter(s=>used.has(s.sid)||s.live&&apps.includes(a)).map(s=>({...s,live:s.live&&apps.includes(a)}));
+ for(const a of apps){const z=A.src(q,a);o.own[a]={on:true,name:z.name,user:z.user,bio:z.bio,avatar:z.avatar,hl:['ig','tt','fb'].includes(a)?z.hl:[],theme:z.theme,view:'them',time:z.time};o[a]=q[a];for(const h of o.own[a].hl)for(const s of h.s||[])used.add(s);if(o.posts[a])o.posts[a]=q.posts[a].filter(x=>!x.hide);if(a=='x')o.x.posts=q.x.posts.filter(x=>!x.hide)}
+ for(const a of['ig','tt','fb'])o.stories[a]=q.stories[a].filter(s=>used.has(s.sid)||s.live&&apps.includes(a)).map(s=>({...s,live:s.live&&apps.includes(a)}));
  return plain(JSON.parse(JSON.stringify(o,(k,v)=>k=='v'&&/^v/.test(v)||k=='d'?undefined:v)))}
 async function saveLink(id,apps,days){const p=A.state().sets[A.state().cur],data=forLink(p,apps),ids=[...new Set((JSON.stringify(data).match(/"id":"u[a-z0-9]+"/g)||[]).map(s=>s.slice(6,-1)))].filter(A.has);
  if(ids.length>80)throw Error(`A link holds 80 pictures and this has ${ids.length}. Pick fewer apps or archive some posts.`);

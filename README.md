@@ -12,9 +12,9 @@
 
 ---
 
-## Five apps, one set of photos
+## Seven apps, one set of photos
 
-<img src="assets/readme/phones.webp" alt="The same profile previewed on Instagram, TikTok, Snapchat, Discord and X" width="100%">
+<img src="assets/readme/phones.webp" alt="The same profile previewed on Instagram, TikTok, Snapchat, Discord, X, YouTube and Facebook" width="100%">
 
 Every app gets its own name, picture, bio and highlights. Want them to match? Turn on sharing for the ones you pick.
 
@@ -73,7 +73,7 @@ Then open http://localhost:8000.
 | `assets/art.js`, `assets/sound.js` | Background artwork and click sounds, made in code |
 | `assets/vendor/` | supabase-js, kept here so no outside scripts load |
 | `supabase/facade-v1.1.sql` | The table, photo folder and access rules syncing uses |
-| `supabase/facade-v1.3.sql` | The same for view-only links |
+| `supabase/facade-v1.3.sql`, `v1.4` | The same for view-only links |
 
 </details>
 
@@ -81,5 +81,5 @@ Then open http://localhost:8000.
 
 <p align="center">
   <b>Made by Apoji Delegraphics and Studios</b><br>
-  <sub>Facade makes mockups. It isn't connected to or endorsed by Instagram, TikTok, Snapchat, Discord or X.<br>Fonts: Michroma and Barlow (SIL Open Font License). Sync: supabase-js (MIT).</sub>
+  <sub>Facade makes mockups. It isn't connected to or endorsed by Instagram, TikTok, Snapchat, Discord, X, YouTube or Facebook.<br>Fonts: Michroma and Barlow (SIL Open Font License). Sync: supabase-js (MIT).</sub>
 </p>
