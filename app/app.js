@@ -49,17 +49,18 @@ const mk=(img,o={})=>({pid:uid(),img,text:'',likes:'',com:'',rep:'',views:'',dat
 const base=a=>a=='x'?'x.posts':'posts.'+a, list=a=>get(base(a)), plist=(p,a)=>(a=='x'?p.x.posts:p.posts[a]).filter(o=>!o.hide);
 /* profiles saved by the first version: drop its placeholder art and untouched presets */
 const OLD=['velvet.fang','marigold.saint','nightfern.cam','wisteria.void'];
-function clean(j){const bad=q=>q&&typeof q=='object'&&String(q.id).startsWith('s-');
+function clean(j){const hex=(v,d)=>/^#[0-9a-f]{6}$/i.test(v)?v:d;for(const p of j.sets){p.photos??=[];p.hl??=[];p.own??={};p._old=!p.posts}const bad=q=>q&&typeof q=='object'&&String(q.id).startsWith('s-');
  for(const p of j.sets){p.photos=p.photos.filter(q=>!bad(q));if(bad(p.avatar))p.avatar=null;for(const h of p.hl)if(bad(h.img))h.img=null;for(const k of['tt','sc','dc','x'])if(bad(p[k].banner))p[k].banner=null;for(const o of p.x.posts)if(bad(o.img))o.img=null;for(const o of Object.values(p.own))if(bad(o.avatar))o.avatar=null}
  for(const p of j.sets){const d=blank(1);for(const k of['ig','tt','sc','dc','x'])p[k]={...d[k],...p[k]};p.auto??=true;p.paper??='stars';
   if(!p.posts){p.posts={};for(const a of['ig','tt','sc'])p.posts[a]=p.photos.map(q=>mk(slot(q.id,q.x,q.y,q.z),{text:a=='sc'?q.cap||'':'',views:q.views||'',pin:!!q.pin}))}p.x.posts=p.x.posts.map(o=>mk(o.img||null,o))}
- j.sets=j.sets.filter(p=>!OLD.includes(p.user)||JSON.stringify(p).includes('"id":"u'));if(!j.sets.length)j.sets=[blank(1)];return j}
+ for(const p of j.sets){p.color=hex(p.color,HUE);p.sc.color=hex(p.sc.color,'#1e1f24');p.dc.color=hex(p.dc.color,'#2b2d34');p.dc.color2=hex(p.dc.color2,'#16171b');p.dc.nameColor=hex(p.dc.nameColor,'#ffffff')}
+ j.sets=j.sets.filter(p=>!p._old||!OLD.includes(p.user)||JSON.stringify(p).includes('"id":"u'));if(!j.sets.length)j.sets=[blank(1)];for(const p of j.sets)delete p._old;return j}
 let S={sets:[blank(1)],cur:0,app:'ig'}, sec='home', psel=null, op=null, hits=[], fut=[], sel=-1, hist=[], last=0, lastField='name', timer=0;
 const P=()=>S.sets[S.cur];
 const get=(p,o=P())=>p.split('.').reduce((a,k)=>a?.[k],o);
 const put=(p,v)=>{const k=p.split('.'),e=k.pop();let o=P();for(const q of k)o=o[q]??={};o[e]=v};
 function commit(force){const n=Date.now();if(force||n-last>900){fut=[];hist.push(JSON.stringify(S));if(hist.length>30)hist.shift();}last=n}
-function save(){clearTimeout(timer);timer=setTimeout(()=>tx('kv','readwrite',o=>o.put(JSON.stringify(S),'state')).catch(()=>{}),250)}
+let onSave=null;function save(){onSave?.();clearTimeout(timer);timer=setTimeout(()=>tx('kv','readwrite',o=>o.put(JSON.stringify(S),'state')).catch(()=>{}),250)}
 const V=(p,a)=>k=>(p.own[a]?.on?p.own[a][k]:p[k])||(k=='name'?'Your name':k=='user'?'username':'');
 
 /* ---------- canvas helpers ---------- */
@@ -72,7 +73,7 @@ function wrap(t,s,w,max){const out=[];for(const ln of String(t??'').split('\n'))
 function para(t,x,y,s,lh,max,col,w=400){if(!t)return y;for(const l of wrap(t,s,w,max)){T(l,x,y,s,w,col);y+=lh}return y}
 function RR(x,y,w,h,r,fill,st,lw=3){c.beginPath();c.roundRect(x,y,w,h,r);if(fill){c.fillStyle=fill;c.fill()}if(st){c.strokeStyle=st;c.lineWidth=lw;c.stroke()}}
 function O(x,y,r,fill,st,lw=4){c.beginPath();c.arc(x,y,r,0,7);if(fill){c.fillStyle=fill;c.fill()}if(st){c.strokeStyle=st;c.lineWidth=lw;c.stroke()}}
-function IMG(s,x,y,w,h,r=0,ph='#555'){c.save();c.beginPath();c.roundRect(x,y,w,h,r);c.clip();const i=s&&pic(s.id);if(!i){c.fillStyle=ph;c.fillRect(x,y,w,h)}else{const iw=i.naturalWidth||i.width,ih=i.naturalHeight||i.height,k=Math.max(w/iw,h/ih)*(s.z||1);c.drawImage(i,x+(w-iw*k)*(s.x??50)/100,y+(h-ih*k)*(s.y??50)/100,iw*k,ih*k)}c.restore()}
+function IMG(s,x,y,w,h,r=0,ph='#555'){c.save();c.beginPath();c.roundRect(x,y,w,h,r);c.clip();const i=s&&pic(s.id);if(!i){c.fillStyle=s?'#23304f':ph;c.fillRect(x,y,w,h);if(s&&w>200){IC('image',x+w/2,y+h/2-26,Math.min(90,w*.22),'#c3cee0',1.500);T('On your other',x+w/2,y+h/2+52,32,500,'#c3cee0','center',w-20);T('device',x+w/2,y+h/2+92,32,500,'#c3cee0','center',w-20)}}else{const iw=i.naturalWidth||i.width,ih=i.naturalHeight||i.height,k=Math.max(w/iw,h/ih)*(s.z||1);c.drawImage(i,x+(w-iw*k)*(s.x??50)/100,y+(h-ih*k)*(s.y??50)/100,iw*k,ih*k)}c.restore()}
 const AV=(s,x,y,r)=>{IMG(s,x-r,y-r,2*r,2*r,r,'#6d6d74');if(!s||!pic(s.id))IC('person',x,y,r*1.2,'#ddd')};
 const fade=(y0,y1,a,b)=>{const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,y0,W,y1-y0)};
 const I={plus:'M12 4v16M4 12h16',lock:'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',down:'M5 9l7 7 7-7',right:'M9 5l7 7-7 7',back:'M15 4l-8 8 8 8',menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M19 5L5 19',
@@ -215,7 +216,7 @@ const F=(l,p,o={})=>`<label class="f" for="${id(p)}">${l}${o.area?`<textarea id=
 const TB=(t,rows)=>`<div class="tbl"><h3 class="sub">${t}</h3>${rows.map(r=>F(...r)).join('')}</div>`;
 const CK=(l,p)=>`<label class="ck"><input type="checkbox" id="${id(p)}" data-b="${p}"${get(p)?' checked':''}>${l}</label>`;
 const RG=p=>[['x','Left or right',0,100,1],['y','Up or down',0,100,1],['z','Zoom',1,4,.05]].map(([k,l,a,b,s])=>`<label class="f" for="${id(p+k)}">${l}<input type="range" id="${id(p+k)}" data-b="${p}.${k}" min="${a}" max="${b}" step="${s}" value="${get(p+'.'+k)}"></label>`).join('');
-const th=s=>s?`<img alt="" draggable="false" src="${esc(url(s.id))}" style="object-position:${+s.x}% ${+s.y}%">`:'';
+const th=s=>s&&!url(s.id)?'<span class="none">On your other device</span>':s?`<img alt="" draggable="false" src="${esc(url(s.id))}" style="object-position:${+s.x}% ${+s.y}%">`:'';
 const SL=(l,p)=>{const s=get(p);return`<div class="slot${/banner|posts/.test(p)?' wide':''}"><div class="th">${th(s)}</div><div><h3>${l}</h3><div class="row"><label class="up alt">Upload<input type="file" accept="image/*" id="${id(p)}" data-up="${p}" aria-label="Upload ${l}"></label>${P().photos.length?`<button data-pick="${p}">My photos</button>`:''}${s?`<button data-clear="${p}">Remove</button>`:''}</div></div>${s?`<details><summary>Adjust crop</summary>${RG(p)}</details>`:''}</div>`};
 const FN={plain:'Plain',script:'Script',gothic:'Gothic',type:'Typewriter',bold:'Bold',slant:'Slanted',caps:'Small caps'};
 const BASE={script:[0x1D4D0,0x1D4EA],gothic:[0x1D56C,0x1D586],type:[0x1D670,0x1D68A],bold:[0x1D5D4,0x1D5EE],slant:[0x1D608,0x1D622]},SC='ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀsᴛᴜᴠᴡxʏᴢ';
@@ -231,14 +232,15 @@ let many=null;
 const ownB=()=>P().own[S.app]?.on?`own.${S.app}.`:'';
 function todo(){const p=P(),a=S.app,v=k=>get(ownB()+k);return[['Add photos',p.photos.length,'sec:home'],['Profile picture',v('avatar'),'slot:'+ownB()+'avatar'],['Name',v('name'),'f:name'],['Username',v('user'),'f:user'],['Bio',v('bio'),'f:bio'],...(a!='ig'?[['Banner',p[a].banner,`slot:${a}.banner`]]:[]),...(a=='ig'||a=='tt'?[['Highlights',p.hl.length,'sec:hl']]:[]),...(POSTS[a]?[[POSTS[a][1][0].toUpperCase()+POSTS[a][1].slice(1),plist(p,a).length,'sec:posts']]:[])]}
 function meter(){const t=todo(),d=t.filter(x=>x[1]).length,n=Math.round(d/t.length*100);return`<div class="meter"><b>Your ${APPS[S.app]} is ${n}% complete</b><div class="mb"><i style="width:${n}%"></i></div>${d<t.length?`<div class="todo">${t.filter(x=>!x[1]).map(x=>`<button class="lk" data-go="${x[2]}">${x[0]}</button>`).join('')}</div>`:'<p class="hint">All done. Save a picture or compare it with your others.</p>'}</div>`}
+function railBox(){const t=todo(),d=t.filter(x=>x[1]).length,n=Math.round(d/t.length*100),f=t.find(x=>!x[1]);return`<div class="rm"><b>${APPS[S.app]} ${n}%</b><div class="mb"><i style="width:${n}%"></i></div>${f?`<button class="lk" data-go="${f[2]}">Next: ${f[0]}</button>`:'<span>All done</span>'}</div>`}
 function form(){
  const p=P(),a=S.app,N=APPS[a],isHl=a=='ig'||a=='tt';if(sel>=p.photos.length)sel=-1;
  if(sec=='hl'&&!isHl||sec=='posts'&&!POSTS[a])sec='profile';
  const ae=document.activeElement,ak=ae?.closest?.('#form,#nav,#apps,#quick')&&ae.tagName=='BUTTON'&&[...ae.attributes].find(q=>q.name.startsWith('data-'));
- for(const k of['undo','undo2'])$(k).disabled=!hist.length;$('redo').disabled=!fut.length;
+ for(const k of['undo','undo2'])$(k).disabled=!hist.length;for(const k of['redo','redo2'])$(k).disabled=!fut.length;
  $('sets').innerHTML=S.sets.map((s,i)=>`<option value="${i}"${i==S.cur?' selected':''}>${esc(s.label||'Untitled')}</option>`).join('')+'<option value="new">+ New profile</option>';
  $('apps').innerHTML=Object.entries(APPS).map(([k,n])=>`<button data-app="${k}" class="${k==a?'on':''}" aria-pressed="${k==a}">${n}</button>`).join('');
- $('nav').innerHTML=[['home','Home','home'],['profile','Profile','person'],...(isHl?[['hl','Highlights','star']]:[]),...(POSTS[a]?[['posts',a=='sc'?'Stories':a=='tt'?'Videos':'Posts','image']]:[]),['style','Style','drop']].map(([k,n,i])=>`<button data-sec="${k}" class="${k==sec?'on':''}" aria-pressed="${k==sec}">${svg(i)}<span>${n}</span></button>`).join('');
+ $('nav').innerHTML=[['home','Home','home'],['profile','Profile','person'],...(isHl?[['hl','Highlights','star']]:[]),...(POSTS[a]?[['posts',a=='sc'?'Stories':a=='tt'?'Videos':'Posts','image']]:[]),['style','Style','drop']].map(([k,n,i])=>`<button data-sec="${k}" class="${k==sec?'on':''}" aria-pressed="${k==sec}">${svg(i)}<span>${n}</span></button>`).join('')+railBox();
  $('quick').innerHTML=`<button data-act="save">Save<span class="wd"> picture</span></button><button data-act="cmp">Compare</button>${a=='sc'?'':`<button data-act="theme">${p.theme=='dark'?'Light':'Dark'}</button>`}<button data-act="view">${p.view=='me'?'As visitor':'As you'}</button>`;
  const b=ownB(),fxr=`<div class="fx"><p class="hint" id="fxl">Fancy text changes: ${fxName(lastField)}</p><div class="scroll">${Object.entries(FN).map(([k,n])=>`<button data-fx="${k}">${esc(fancy(n,k))}</button>`).join('')}</div></div>`;
  const cell=(s,i,g,on,x='')=>`<button class="pic${on?' sel':''}" data-i="${i}" data-grid="${g}" aria-label="${g=='lib'?'Photo':'Post'} ${i+1}${x?', '+x:''}" aria-pressed="${!!on}">${th(s)||'<span class="none">No photo</span>'}${x?`<b>${x}</b>`:''}</button>`;
@@ -271,8 +273,8 @@ function form(){
  ${TB('This profile',[['Label','label'],['Facade color','color',{type:'color'}],['Phone theme','theme',{opts:[['dark','Dark'],['light',a=='dc'?'Lighter gray':'Light']]}],['Seen by','view',{opts:[['me','You'],['them','A visitor']]}],['Clock','time']])}
  <label class="ck wp"><input type="checkbox" id="f-glit" ${S.noGlit?'':'checked'}>Sparkles</label>
  <div class="row"><button data-act="match">Match colors to photos</button><button data-act="new">New profile</button><button data-act="dup">Duplicate</button><button data-act="delset"${S.sets.length<2?' disabled':''}>Delete profile</button></div>
- <h3 class="sub">Backup</h3><p class="hint">Facade only saves in this browser. A backup file lets you move your profiles to another device.</p><div class="row"><button data-act="backup">Save backup</button><label class="up alt">Open backup<input type="file" id="f-restore" accept=".json,application/json" aria-label="Open backup"></label></div></section>`};
- $('form').innerHTML=R[sec]();const br=$('form').querySelector('.bar');if(br)br.dataset.l=br.textContent.trim()[0];$('stx').textContent=idb?'SAVED ON THIS DEVICE':'NOT SAVED: PRIVATE BROWSING';window.facadeAudio?.();
+ <h3 class="sub">Nexus account</h3><div class="row"><button data-acct><span>Sign in</span></button></div><h3 class="sub">Backup</h3><p class="hint">A backup file holds your profiles and photos. Use it to move them without an account.</p><div class="row"><button data-act="backup">Save backup</button><label class="up alt">Open backup<input type="file" id="f-restore" accept=".json,application/json" aria-label="Open backup"></label></div></section>`};
+ $('form').innerHTML=R[sec]();const br=$('form').querySelector('.bar');if(br)br.dataset.l=br.textContent.trim()[0];$('stx').textContent=window.facadeStatus?.()||(idb?'SAVED ON THIS DEVICE':'NOT SAVED: PRIVATE BROWSING');window.facadeAudio?.();
  if(ak){const t=document.querySelector(`[${ak.name}="${CSS.escape(ak.value)}"]`);t?.focus({preventScroll:true})}}
 const copyTo=(a,off)=>`<select class="btn" data-copy aria-label="Copy to another app"${off?' disabled':''}><option value="">Copy to…</option>${Object.keys(POSTS).filter(k=>k!=a).map(k=>`<option value="${k}">${APPS[k]}</option>`).join('')}</select>`;
 const fxName=p=>{const k=p.split('.');return{name:'Name',bio:'Bio',label:'Highlight label',status:'Custom status',note:'Note',text:S.app=='sc'?'Title':S.app=='x'?'Post text':'Caption'}[k.at(-1)]||'Name'};
@@ -282,7 +284,7 @@ const edit=f=>{commit(true);f();all()};
 const curPost=()=>list(S.app).find(o=>o.pid==psel);
 function setField(e){const p=e.dataset.b;if(!p)return;commit();let v=e.type=='checkbox'?e.checked:e.type=='range'?+e.value:e.value;
  if(p.startsWith('own.')&&p.endsWith('.on')){const k=S.app,o=P().own[k]||{name:P().name,user:P().user,bio:P().bio,avatar:P().avatar&&{...P().avatar}};o.on=v;P().own[k]=o;return all()}
- put(p,v);if(p=='tint'||p=='dc.custom'||p=='theme'||p=='view')return all();draw();save();if(p=='label')$('sets').options[S.cur].textContent=v||'Untitled';if(e.type=='range'){const i=e.closest('.slot')?.querySelector('.th img'),s=get(p.slice(0,-2));if(i&&s)i.style.objectPosition=`${s.x}% ${s.y}%`}for(const k of['undo','undo2'])$(k).disabled=false;$('redo').disabled=true}
+ put(p,v);if(p=='tint'||p=='dc.custom'||p=='theme'||p=='view')return all();draw();save();if(p=='label')$('sets').options[S.cur].textContent=v||'Untitled';if(e.type=='range'){const i=e.closest('.slot')?.querySelector('.th img'),s=get(p.slice(0,-2));if(i&&s)i.style.objectPosition=`${s.x}% ${s.y}%`}for(const k of['undo','undo2'])$(k).disabled=false;$('redo').disabled=$('redo2').disabled=true}
 $('form').addEventListener('input',e=>{const t=e.target;if(t.id=='vibe'){vibe=t.value;mkIdeas();form();return}if(t.id=='f-glit'){S.noGlit=!t.checked;glit();save();return}setField(t)});
 $('form').addEventListener('focusin',e=>{const p=e.target.dataset?.b;if(p&&okFx(p)){lastField=p;if($('fxl'))$('fxl').textContent='Fancy text changes: '+fxName(p)}});
 $('form').addEventListener('change',async e=>{const t=e.target;
@@ -359,7 +361,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  else if(d.pick){open_('Pick a photo',`<div class="pics">${P().photos.map((s,i)=>`<button class="pic" data-use="${i}" aria-label="Photo ${i+1}">${th(s)}</button>`).join('')}</div>`);$('dlgBody').onclick=v=>{const u=v.target.closest('[data-use]');if(!u)return;const s=P().photos[+u.dataset.use];$('dlg').close();edit(()=>put(d.pick,slot(s.id,s.x,s.y,s.z)))}}});
 $('sets').onchange=e=>{if(e.target.value=='new')return ACT.new();S.cur=+e.target.value;fresh();all()};
 const swap=(from,to)=>{if(!from.length)return;to.push(JSON.stringify(S));const a=S.app;S=JSON.parse(from.pop());S.app=a;sel=-1;many=null;last=0;all()};
-const undo=()=>swap(hist,fut);$('undo').onclick=$('undo2').onclick=undo;$('redo').onclick=()=>swap(fut,hist);
+const undo=()=>swap(hist,fut);$('undo').onclick=$('undo2').onclick=undo;$('redo').onclick=$('redo2').onclick=()=>swap(fut,hist);
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='z'&&!/INPUT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();e.shiftKey?swap(fut,hist):undo()}});
 const open_=(t,h)=>{$('dlgT').textContent=t;$('dlgBody').onclick=null;$('dlgBody').innerHTML=h;if(!$('dlg').open)$('dlg').showModal()};
 $('dlgX').onclick=()=>$('dlg').close();
@@ -379,12 +381,19 @@ const savePic=()=>{let full=false;const go=()=>{const o=shot(P(),S.app,full,$('v
 const compare=()=>{const go=m=>{const ko=op;op=null;const L=m?Object.keys(APPS).map(a=>[P(),a,APPS[a]]):S.sets.map(s=>[s,S.app,s.label]);$('ca').className=m?'':'on';$('cb').className=m?'on':'';$('cl').innerHTML=L.map(([p,a,n])=>`<figure><img alt="${esc(n)} preview" src="${shot(p,a,false,0,.42).toDataURL('image/jpeg',.85)}"><figcaption>${esc(n)}</figcaption></figure>`).join('');op=ko};
  open_('Compare',`<div class="row"><button id="ca">All profiles</button><button id="cb">All apps</button></div><div class="cmp" id="cl"></div>`);$('ca').onclick=()=>go(0);$('cb').onclick=()=>go(1);go(0)};
 /* start */
+let isReady;const ready=new Promise(r=>isReady=r);
 form();draw();glit();try{const n=(+localStorage.getItem('facade-hits')||0)+1;localStorage.setItem('facade-hits',n);$('led').textContent=String(n).padStart(6,'0')}catch{$('cnt').hidden=true}
 new ResizeObserver(()=>top_()).observe($('phone'));
 const dz=$('edit');dz.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()});dz.addEventListener('drop',e=>{const f=e.dataTransfer.files;const i=$('f-photos')||$('f-postpics');if(!f.length||!i)return;e.preventDefault();i.files=f;i.dispatchEvent(new Event('change',{bubbles:true}))});
 (async()=>{idb=await openDB();try{const s=await tx('kv','readonly',o=>o.get('state'));if(s&&!hist.length){const j=JSON.parse(s);if(j.sets?.length){S=clean(j);S.cur=Math.min(S.cur,S.sets.length-1);
   const keep=new Set((s.match(/"id":"u[^"]+"/g)||[]).map(q=>q.slice(6,-1)));const ks=await tx('img','readonly',o=>o.getAllKeys())||[];
   for(const k of ks){if(keep.has(k)){const u=await tx('img','readonly',o=>o.get(k));await loadUrl(k,u)}else tx('img','readwrite',o=>o.delete(k)).catch(()=>{})}
-  form();draw();glit()}}}catch{}})();
+  form();draw();glit()}}}catch{}isReady()})();
 document.fonts?.ready.then(draw);
+window.FacadeApp={ready,esc,uid,toast,blank,clean,url,has:k=>!!url(k),state:()=>S,refresh:()=>form(),open:open_,close:()=>$('dlg').close(),
+ kvGet:k=>tx('kv','readonly',o=>o.get(k)),kvPut:(k,v)=>tx('kv','readwrite',o=>o.put(v,k)),onSave:f=>onSave=f,
+ typing:id=>P().id===id&&/INPUT|TEXTAREA/.test(document.activeElement?.tagName||'')&&!!document.activeElement.closest('#form'),
+ putImg:async(k,u)=>{if(!/^data:image\/jpeg;base64,/.test(u)||!await loadUrl(k,u))return;await tx('img','readwrite',o=>o.put(u,k)).catch(()=>{});form();draw()},
+ // let sync change the saved profiles without losing your place
+ change:f=>{const id=P().id;const ch=f(S.sets);if(!S.sets.length)S.sets.push(blank(1));const i=S.sets.findIndex(s=>s.id===id);S.cur=i<0?0:i;if(ch){hist=[];fut=[];sel=-1;psel=op=many=null;const k=onSave;onSave=null;all();onSave=k}}};
 }

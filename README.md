@@ -1,32 +1,80 @@
-# facade
+<p align="center">
+  <a href="https://apojidelegraphics.github.io/facade/"><img src="assets/readme/banner.webp" alt="Facade, a profile construction kit. Put up a good front." width="100%"></a>
+</p>
 
-Build your whole profile before anyone sees it. Facade previews Instagram, TikTok, Snapchat, Discord and X profiles using your own photos.
+<p align="center">
+  <a href="https://apojidelegraphics.github.io/facade/app/"><img src="assets/readme/btn-launch.png" alt="Launch Facade" height="46"></a>
+  &nbsp;
+  <a href="https://apojidelegraphics.github.io/facade/"><img src="assets/readme/btn-site.png" alt="Visit the site" height="46"></a>
+</p>
 
-- Site: https://apojidelegraphics.github.io/facade/
-- App: https://apojidelegraphics.github.io/facade/app/
+<p align="center"><b>Build your whole profile before anyone sees it.</b><br>Free, runs in your browser, no account needed.</p>
 
-## How it's laid out
+---
+
+## Five apps, one set of photos
+
+<img src="assets/readme/phones.webp" alt="The same profile previewed on Instagram, TikTok, Snapchat, Discord and X" width="100%">
+
+Type your name, bio and username once, drop in your photos, and flip between apps to see how it looks on each one.
+
+## What you can do
+
+<img src="assets/readme/app.webp" alt="The Facade app with the post manager open and a live phone preview" width="100%">
+
+| | |
+| --- | --- |
+| **Edit by tapping** | Tap anything on the phone to change it |
+| **Manage posts** | Pin, archive, reorder, duplicate, or copy a post to another app |
+| **See it open** | View any post full screen, the way a visitor would |
+| **Plan the details** | Highlights, banners, notes, bios, badges and fancy fonts |
+| **Compare** | Line up all your profiles, or one profile on every app |
+| **Save it** | Export one screen or the whole profile as a picture |
+| **Pick a skin** | Steel or Y2K, with an optional tint from your photos |
+
+## On your phone
+
+<p align="center"><img src="assets/readme/phone.webp" alt="The Facade home page and app at phone size" width="560"></p>
+
+## Sign in with Nexus
+
+Already have a Nexus '28 account? Use the same email and password, and your profiles and posts sync between your devices. It's optional.
+
+- **Photos stay on your device** unless you turn that off. If you do, they go to a private folder only you can open.
+- **Edited in two places?** The newest version wins and the other is kept as a copy.
+- **Want out?** You can delete everything Facade saved to your account from the account window.
+
+## Run it yourself
+
+There's no build step.
+
+```bash
+git clone https://github.com/apojidelegraphics/facade.git
+cd facade
+python3 -m http.server
+```
+
+Then open http://localhost:8000.
+
+<details>
+<summary><b>What's in each file</b></summary>
 
 | Path | What it is |
 | --- | --- |
 | `index.html`, `assets/home.css`, `assets/home.js` | Home page |
 | `app/index.html`, `app/app.js` | The app |
-| `app/app.css` | Base layout and the Y2K skin |
+| `app/sync.js` | Nexus sign-in and syncing |
 | `app/steel.css` | Steel skin (the default) |
-| `assets/art.js` | Draws the background artwork |
-| `assets/sound.js` | Click sounds, off by default |
-| `assets/screens/` | App screens shown on the home page |
+| `app/app.css` | Base layout and the Y2K skin |
+| `assets/art.js`, `assets/sound.js` | Background artwork and click sounds, made in code |
+| `assets/vendor/` | supabase-js, kept here so no outside scripts load |
+| `supabase/facade-v1.1.sql` | The table, photo folder and access rules syncing uses |
 
-There is no build step and no outside code. To try it locally, run `python3 -m http.server` in this folder and open http://localhost:8000.
+</details>
 
-## Your data
+---
 
-Profiles and photos are saved in the browser (IndexedDB). Nothing is uploaded. Style > Save backup makes a file you can open on another device.
-
-## Next
-
-Nexus sign-in and syncing profiles between devices, with a switch to keep photos on the device.
-
-## Credits
-
-Made by Apoji Delegraphics and Studios. Fonts are Michroma and Barlow, under the SIL Open Font License (see `assets/fonts`). Facade makes mockups only and isn't connected to or endorsed by any of the apps it previews.
+<p align="center">
+  <b>Made by Apoji Delegraphics and Studios</b><br>
+  <sub>Facade makes mockups. It isn't connected to or endorsed by Instagram, TikTok, Snapchat, Discord or X.<br>Fonts: Michroma and Barlow (SIL Open Font License). Sync: supabase-js (MIT).</sub>
+</p>
