@@ -28,7 +28,7 @@ async function sync(){
   const need=rows.filter(r=>!r.deleted&&M.rev[r.profile_id]?.r!==r.rev).map(r=>r.profile_id),full=new Map();
   for(let i=0;i<need.length;i+=10){const q=await sb.from('facade_profiles').select('profile_id,data,rev,device,updated_at').in('profile_id',need.slice(i,i+10));if(q.error)throw q.error;for(const r of q.data)full.set(r.profile_id,r)}
   if(!active())return;mark(true);
-  const push=[];let changed=false,copies=0;
+  const push=[],first=!Object.keys(M.rev).length;let changed=false,copies=0;
   A.change(sets=>{
    const ids=new Set(rows.map(r=>r.profile_id));
    for(const r of rows){const pid=r.profile_id,k=M.rev[pid],i=sets.findIndex(s=>s.id===pid),l=sets[i],dirty=l&&(!k||hash(l)!==k.h);
@@ -42,7 +42,8 @@ async function sync(){
     else{// both changed: the newest keeps its place, the other becomes a copy
      const theirs=Date.parse(f.updated_at)>(l.m||0),c=structuredClone(theirs?l:rp);c.id=A.uid();c.label=(c.label||'Profile')+' (copy from '+(theirs?device:f.device||'another device')+')';
      M.rev[pid]=now;if(theirs)sets[i]=rp;else push.push({id:pid,base:f.rev});sets.splice(i+1,0,c);push.push({id:c.id,base:0});changed=true;copies++}}
-   if(sets.length>1)for(let i=sets.length;i--;)if(sets.length>1&&!ids.has(sets[i].id)&&isBlank(sets[i])){sets.splice(i,1);changed=true}
+   // only the very first sync tidies away the empty starter profile; a new blank one is on purpose
+   if(first&&sets.length>1)for(let i=sets.length;i--;)if(sets.length>1&&!ids.has(sets[i].id)&&isBlank(sets[i])){sets.splice(i,1);changed=true}
    for(const l of sets)if(!ids.has(l.id)&&!push.some(x=>x.id===l.id)&&!isBlank(l))push.push({id:l.id,base:0});
    return changed});
   mark(false);saveM();if(copies)A.toast('This profile changed in two places, so both versions were kept.');

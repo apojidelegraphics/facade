@@ -71,7 +71,8 @@
 .steel #stage #apps button{font-size:17px;letter-spacing:.03em;padding:0 11px;background:#1c2744e0;border:1px solid #b9c6dc80;box-shadow:none;color:#fff}
 .steel #stage #apps button.on{background:var(--or);color:#1c1405;border-color:#ffd9a8}
 .steel #stage button{color:#f6f8fc}.steel #stage #quick [data-act=save]{color:#1c1405}
-.steel #phone{border-radius:36px;box-shadow:0 0 0 5px #0c1222,0 0 0 6px #c5d0e2,0 18px 34px 4px #0a1022a0}
+.steel #phone{box-shadow:0 0 0 1px #c5d0e2,0 12px 28px #0a1022a0}
+.steel #quick{gap:5px;padding:2px 8px}.steel #quick button{padding:0 12px;font-size:16px;letter-spacing:.03em}
 .steel #status{grid-area:stat;display:flex;justify-content:space-between;align-items:center;border:1px solid var(--s-dk);background:color-mix(in srgb,var(--s-face) 80%,#fff);padding:0 6px 0 12px;margin-bottom:8px;font:400 12.500px/1 Michroma,sans-serif;color:#1c2744}
 .steel #status button{font:400 12.500px/1 Michroma,sans-serif;background:none;border:0;box-shadow:none;color:#1c2744;min-height:38px;letter-spacing:0;clip-path:none}
 /* pop-ups */
