@@ -56,3 +56,4 @@ footer{font:400 12px/1.6 Michroma,sans-serif;color:#1c2744;padding:15px 10px 20p
  .bar span:first-child{display:none}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+.getapp{margin-top:10px;font-size:18px;min-height:46px}@media(max-width:719px){.getapp{display:none!important}}
