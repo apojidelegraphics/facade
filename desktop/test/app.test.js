@@ -57,7 +57,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await w.click('[data-pl=back]'); ok('it is on the calendar', await w.locator(`.day[data-day="${k}"] .chip`).count() === 1);
 
   /* moving it, drafts, captions */
-  const other = await ev(k => [...document.querySelectorAll('.day:not(.out)')].map(x => x.dataset.day).filter(x => x !== k).at(-1), k); await w.dragAndDrop(`.day[data-day="${k}"] .chip`, `.day[data-day="${other}"]`); ok('dragging moves the day and keeps the time', (await P('p.plan[0].at')).startsWith(other));
+  const other = await ev(k => { const L = [...document.querySelectorAll('.day')], i = L.findIndex(x => x.dataset.day === k); return (L[i % 7 ? i - 1 : i + 1]).dataset.day; }, k); await w.locator(`.day[data-day="${other}"]`).scrollIntoViewIfNeeded(); await w.dragAndDrop(`.day[data-day="${k}"] .chip`, `.day[data-day="${other}"]`); { const at = await P('p.plan[0].at'); ok(`dragging moves the day and keeps the time (${k} to ${other}, now ${at})`, at.startsWith(other) && at.length === 16); }
   await nav('board'); for (const t of ['photo dump from the coast', 'night drive story']) { await w.fill('#pl-new', t); await w.keyboard.press('Enter'); } ok('ideas can be typed in a row', (await w.locator('[data-col=idea] .pl').count()) === 2);
   await w.dragAndDrop('[data-col=idea] .pl >> nth=0', '[data-col=ready]'); ok('dragging changes the column', (await w.locator('[data-col=ready] .pl').count()) === 2);
   await w.click('[data-col=idea] .pl'); await w.click('[data-pl="kind:story"]'); await w.click('[data-pl=pick]'); await w.click('#dlgBody [data-use="0"]'); await w.click('#spGo'); const si = await P(`p.plan.findIndex(o=>o.kind==='story')`);
