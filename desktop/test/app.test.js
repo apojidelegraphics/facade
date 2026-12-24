@@ -7,7 +7,7 @@ const launch = async () => {
   const app = await _electron.launch({ executablePath: require('electron'), args: [root, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], env: { ...process.env, FACADE_TEST_DIR: dir } });
   const w = await app.firstWindow(); w.setDefaultTimeout(15000); const errs = [];
   w.on('pageerror', e => errs.push(String(e))); w.on('console', m => { if (m.type() === 'error' && !/ERR_|supabase|Failed to load resource/.test(m.text())) errs.push(m.text()); });
-  await w.waitForSelector('#nav [data-sec=cal]'); return { app, w, errs };
+  await w.waitForSelector('#nav [data-sec=cal]', { state: 'attached' }); return { app, w, errs };
 };
 const ok = (n, v) => { assert(v, n); console.log('  ok', n); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -33,7 +33,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   }
 
   let { app, w, errs } = await launch();
-  const ev = (f, a) => w.evaluate(f, a), P = e => w.evaluate(`(()=>{const p=FacadeApp.state().sets[FacadeApp.state().cur];return ${e}})()`), nav = s => w.click(`#nav [data-sec=${s}]`), shot = n => shots && w.screenshot({ path: path.join(shots, n + '.png') });
+  const ev = (f, a) => w.evaluate(f, a), P = e => w.evaluate(`(()=>{const p=FacadeApp.state().sets[FacadeApp.state().cur];return ${e}})()`), nav = async s => { await w.click(`#modes [data-mode=${/^(cal|board|snips)$/.test(s) ? 'plan' : s === 'clips' ? 'clips' : 'profile'}]`); if (s !== 'clips') await w.click(`#nav [data-sec=${s}]`); }, shot = n => shots && w.screenshot({ path: path.join(shots, n + '.png') });
   const menu = (top, re) => app.evaluate(({ Menu }, [t, r]) => Menu.getApplicationMenu().items.find(i => i.label === t).submenu.items.find(i => new RegExp(r).test(i.label)).click(), [top, re]);
   ok('opens on its own files', (await ev(() => location.href)).startsWith('facade://app/') && await ev(() => typeof require === 'undefined' && typeof process === 'undefined'));
   ok('the page cannot run outside scripts', await ev(() => new Promise(r => { const s = document.createElement('script'); s.textContent = 'window.bad=1'; document.head.append(s); setTimeout(() => r(!window.bad), 50); })));
@@ -63,6 +63,17 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await w.click('[data-col=idea] .pl'); await w.click('[data-pl="kind:story"]'); await w.click('[data-pl=pick]'); await w.click('#dlgBody [data-use="0"]'); await w.click('#spGo'); const si = await P(`p.plan.findIndex(o=>o.kind==='story')`);
   await w.fill(`#f-plan-${si}-hl`, 'night'); await w.click('[data-done=ig]'); ok('a story lands in its highlight', (await P('p.stories.ig.length')) === 1 && (await P("p.own.ig.hl.find(h=>h.label==='night').s.length")) === 1);
   await nav('snips'); await w.click('[data-pl=snew]'); await w.fill('#f-snips-0-name', 'Music tags'); await w.fill('#f-snips-0-text', '#nightdrive #film'); await nav('board'); await w.click('[data-col=ready] .pl >> nth=0'); await w.selectOption('#pl-snip', '0'); ok('saved captions drop in', /#nightdrive/.test(await w.inputValue('[id^=f-plan-][id$=-text]')));
+
+  /* the clip editor: make a video from two photos and a sound, then edit that video. Checks this computer's own video and sound encoders */
+  {
+    const wav = path.join(dir, 'tone.wav'), n = 48000 * 2, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(48000, 24); b.writeUInt32LE(96000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.sin(i / 17) * 9000, 44 + i * 2); fs.writeFileSync(wav, b);
+    const C = e => w.evaluate(`(()=>{const c=FacadeClips.get(),T=FacadeClips.test;return ${e}})()`), made = async k => { await w.click('[data-ck=make]'); await w.click('[data-ck=go]'); await w.waitForFunction(() => !/Making/.test(document.getElementById('dlgT').textContent) || !document.getElementById('dlg').open, null, { timeout: 120000 }); if (await ev(() => document.getElementById('dlg').open)) throw Error(await w.innerText('#dlgBody')); await wait(300); const v = await C('c.outs[0].v'); return fs.readFileSync(path.join(lib, 'videos', v + '.mp4')); };
+    await nav('clips'); await w.click('[data-ck=new]'); await w.setInputFiles('#cadd0', [...pics.slice(0, 2), wav]); await w.waitForFunction(() => FacadeClips.get().parts.length === 2 && FacadeClips.get().music); await ev(() => FacadeClips.seek(1)); await w.click('[data-ck=text]'); await w.fill('#ctext', 'leave the porch light on'); await shot('clip');
+    const one = await made(); ok('photos, words and a song become an MP4', one.includes('avc1') && one.length > 20000 && one.includes(process.platform === 'linux' ? 'Opus' : 'mp4a') && (await C('c.outs[0].d')) === 6);
+    await ev(async () => { const K = FacadeApp.kit, o = K.cp(FacadeClips.get().outs[0]); FacadeClips.from({ media: [o], title: 'second' }); }); await w.waitForFunction(() => FacadeClips.get().name === 'second' && FacadeClips.get().parts.length === 1); await ev(() => FacadeClips.seek(2)); await w.click('[data-ck=split]'); await w.selectOption('[data-cf=speed]', '2'); ok('splits and speeds up', Math.abs(await C('T.total(c)') - 4) < .1);
+    await w.click('#cplay'); await wait(1500); const at = await w.innerText('#ctm'); await w.click('#cplay'); ok(`plays (${at})`, !at.startsWith('0:02.0') && !at.startsWith('0:00.0'));
+    const two = await made(); ok('a video can be edited again, with its sound', two.includes('avc1') && two.includes(process.platform === 'linux' ? 'Opus' : 'mp4a') && (await C('c.outs[0].d')) === 4); await w.click('[data-ck="opost:0"]'); ok('and goes straight into a planned post', (await w.inputValue('[id^=f-plan-][id$=-title]')) === 'second' && (await P('p.plan.at(-1).media[0].v.length')) > 4); await w.click('[data-pl=del]');
+  }
 
   /* reminders through the real app */
   await ev(() => { const K = FacadeApp.kit; K.edit(() => { const o = K.P().plan[0], t = new Date(Date.now() - 6e4), p = n => String(n).padStart(2, '0'); o.at = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}`; }); }); await wait(900);

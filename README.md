@@ -19,6 +19,8 @@ The website is a profile manager. The [desktop app](https://github.com/apojidele
 - A calendar and a drafts board, with the phone showing how your profile will look after your next posts
 - Reminders when it's time to post, with the words ready to copy and the full-size files saved for you
 - Saved captions, and different words for each app
+- A clip editor: trim, split and join videos, add words, a song and a look, then make an MP4 in every shape you need
+- The phone in its own window on top of everything, for copying your profile into the real app
 - Everything kept as real files on your computer, with seven daily backups
 
 Its code is in `desktop/`. It runs the same `app/` files as the website: `cd desktop && npm install && npm start`.

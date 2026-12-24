@@ -4,7 +4,7 @@ const A = window.FacadeApp, D = window.FacadeDesk; if (!A || !D) return;
 const K = A.kit, N = D.native, { P, edit, esc, uid, toast, APPS, HLA, POSTS } = K, $ = i => document.getElementById(i);
 const SITES = { ig: 'https://www.instagram.com/', tt: 'https://www.tiktok.com/upload', sc: 'https://web.snapchat.com/', x: 'https://x.com/compose/post', yt: 'https://www.youtube.com/upload', fb: 'https://www.facebook.com/' };
 const MAX = { x: 280, yt: 100, ig: 2200 }, LEAD = [['0', 'When it’s time'], ['15', '15 minutes before'], ['60', '1 hour before'], ['1440', '1 day before'], ['off', 'No reminder']];
-const STAT = { idea: 'Idea', ready: 'Ready', posted: 'Posted' }, PAGES = ['cal', 'board', 'snips', 'item'];
+const STAT = { idea: 'Idea', ready: 'Ready', posted: 'Posted' }, PAGES = ['cal', 'board', 'snips', 'item'], MODE = s => PAGES.includes(s) ? 'plan' : /^clip/.test(s) ? 'clips' : 'profile', at = { profile: 'home', plan: 'cal', clips: 'clips' };
 const plan = (p = P()) => p.plan || (p.plan = []), S = () => A.state();
 const can = o => o.kind === 'story' ? [...HLA, 'sc'] : Object.keys(POSTS).filter(a => a !== 'sc');
 const on = o => can(o).filter(a => (o.apps || []).includes(a));
@@ -16,6 +16,7 @@ const late = o => o.status !== 'posted' && ms(o) !== null && ms(o) < Date.now();
 const when = o => { const t = ms(o); if (t === null) return 'No date'; const d = new Date(t), n = new Date(), y = new Date(n); y.setDate(n.getDate() + 1); const day = dkey(d) === dkey(n) ? 'Today' : dkey(d) === dkey(y) ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); return `${day}, ${clock(d)}`; };
 const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 let mac = true, cur = null, mon = new Date(new Date().getFullYear(), new Date().getMonth(), 1), back = 'cal';
+const sunday = () => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - d.getDay()); return d; }; let wk = sunday();
 const item = () => plan().find(o => o.id === cur), idx = () => plan().findIndex(o => o.id === cur);
 const pic = o => { const m = (o.media || [])[0]; return m ? K.th(m) + K.vb(m) : `<span class="none">${o.kind === 'story' ? 'Story' : 'Text'}</span>`; };
 
@@ -50,12 +51,20 @@ function calPage() {
   const d = new Date(mon); d.setDate(1 - d.getDay()); const today = dkey(new Date()), cells = [], weeks = Math.ceil((mon.getDay() + new Date(mon.getFullYear(), mon.getMonth() + 1, 0).getDate()) / 7);
   for (let i = 0; i < weeks * 7; i++, d.setDate(d.getDate() + 1)) { const k = dkey(d), T = by[k] || [], more = T.length > 3 ? T.length - 2 : 0; cells.push(`<div class="day${d.getMonth() !== mon.getMonth() ? ' out' : ''}${k === today ? ' now' : ''}" data-day="${k}"><button class="dn" data-pl="day:${k}" aria-label="Plan a post on ${esc(d.toLocaleDateString([], { month: 'long', day: 'numeric' }))}"${k === today ? ' aria-current="date"' : ''}>${d.getDate()}</button>${(more ? T.slice(0, 2) : T).map(chip).join('')}${more ? `<button class="chip more" data-pl="list:${k}">+${more} more</button>` : ''}</div>`); }
   const lt = L.filter(late), up = L.filter(o => o.status !== 'posted' && !late(o)).slice(0, 8);
-  return `<section><h2 class="bar">Calendar</h2><div class="row calh"><h3>${esc(mon.toLocaleDateString([], { month: 'long', year: 'numeric' }))}</h3><div class="row"><button data-pl="mon:-1" aria-label="Previous month">‹</button><button data-pl="mon:0">Today</button><button data-pl="mon:1" aria-label="Next month">›</button><button class="go" data-pl="new">New post</button></div></div>
+  if (S().calWeek) return weekPage(by, today, L);
+  return `<section><h2 class="bar">Calendar</h2><div class="row calh"><h3>${esc(mon.toLocaleDateString([], { month: 'long', year: 'numeric' }))}</h3><div class="row">${seg()}<button data-pl="mon:-1" aria-label="Previous month">‹</button><button data-pl="mon:0">Today</button><button data-pl="mon:1" aria-label="Next month">›</button><button class="go" data-pl="new">New post</button></div></div>
   <div class="cal"><div class="dow">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(x => `<span>${x}</span>`).join('')}</div><div class="days">${cells.join('')}</div></div>
   <p class="hint">Click a day to plan a post. Drag a post to move it, or drop photos from ${mac ? 'Finder' : 'a folder'} onto a day.</p>
   ${lt.length ? `<h3 class="sub">Overdue (${lt.length})</h3><div class="rows">${lt.map(row).join('')}</div>` : ''}
   ${up.length ? `<h3 class="sub">Coming up</h3><div class="rows">${up.map(row).join('')}</div>` : ''}
   <label class="ck"><input type="checkbox" id="pl-show"${S().noPlan ? '' : ' checked'}>Show planned posts on the phone</label><div class="row"><button data-pl="prefs">Reminder settings</button></div></section>`;
+}
+const seg = () => `<div class="row seg"><button data-pl="view:month" class="${S().calWeek ? '' : 'on'}" aria-pressed="${!S().calWeek}">Month</button><button data-pl="view:week" class="${S().calWeek ? 'on' : ''}" aria-pressed="${!!S().calWeek}">Week</button></div>`;
+// a week, with every post and story of the day in order
+function weekPage(by, today) {
+  const a = new Date(wk), b = new Date(wk); b.setDate(b.getDate() + 6); const f = (d, o) => d.toLocaleDateString([], o), cols = [];
+  for (let i = 0; i < 7; i++) { const d = new Date(wk); d.setDate(d.getDate() + i); const k = dkey(d); cols.push(`<div class="day wd${k === today ? ' now' : ''}" data-day="${k}"><button class="dn" data-pl="day:${k}" aria-label="Plan a post on ${esc(f(d, { weekday: 'long', month: 'long', day: 'numeric' }))}">${f(d, { weekday: 'short' })} ${d.getDate()}</button>${(by[k] || []).map(o => `<button class="wc ${esc(o.status)}${late(o) ? ' late' : ''}" draggable="true" data-pid="${esc(o.id)}" data-pl="open:${esc(o.id)}">${(o.media || [])[0] ? `<i class="${o.kind === 'story' ? 'st' : ''}">${K.th(o.media[0])}${K.vb(o.media[0])}</i>` : ''}<b>${esc(clock(new Date(ms(o))))}</b><span>${esc(name(o))}</span><small>${esc((o.kind === 'story' ? 'Story · ' : '') + on(o).map(x => APPS[x]).join(', '))}</small></button>`).join('')}</div>`); }
+  return `<section><h2 class="bar">Calendar</h2><div class="row calh"><h3>${esc(f(a, { month: 'short', day: 'numeric' }) + ' to ' + f(b, { month: 'short', day: 'numeric', year: 'numeric' }))}</h3><div class="row">${seg()}<button data-pl="mon:-1" aria-label="Previous week">‹</button><button data-pl="mon:0">Today</button><button data-pl="mon:1" aria-label="Next week">›</button><button class="go" data-pl="new">New post</button></div></div><div class="cal"><div class="days week">${cols.join('')}</div></div><p class="hint">Good for lining up a day of stories: give each one a time and a highlight.</p></section>`;
 }
 const card = o => `<button class="pic prow pl${late(o) ? ' late' : ''}" draggable="true" data-pid="${esc(o.id)}" data-pl="open:${esc(o.id)}"><span class="mini">${pic(o)}</span><span class="tx">${esc(name(o))}<small>${esc([ms(o) !== null && when(o), on(o).map(a => APPS[a]).join(', ')].filter(Boolean).join(' · '))}</small></span></button>`;
 function boardPage() {
@@ -76,7 +85,7 @@ function itemPage() {
   <div class="row"><button data-pl="kind:post" class="${o.kind === 'post' ? 'on' : ''}" aria-pressed="${o.kind === 'post'}">Post</button><button data-pl="kind:story" class="${o.kind === 'story' ? 'on' : ''}" aria-pressed="${o.kind === 'story'}">Story</button></div>
   <h3 class="sub">Apps</h3><div class="row">${can(o).map(a => `<button data-pl="app:${a}" class="${L.includes(a) ? 'on' : ''}" aria-pressed="${L.includes(a)}">${APPS[a]}</button>`).join('')}</div>
   <h3 class="sub">Photos and videos</h3>${o.media.length ? `<div class="pics${o.kind === 'story' ? ' tall' : ''}">${o.media.map((m, j) => `<div class="pm"><div class="pic">${K.th(m)}${K.vb(m)}</div><div class="row"><button data-pl="mv:${j}:-1" aria-label="Move ${j + 1} earlier"${j ? '' : ' disabled'}>‹</button><button data-pl="rm:${j}" aria-label="Remove ${j + 1}">✕</button><button data-pl="mv:${j}:1" aria-label="Move ${j + 1} later"${j < o.media.length - 1 ? '' : ' disabled'}>›</button></div></div>`).join('')}</div>` : ''}
-  <div class="row"><label class="up alt">Upload<input type="file" id="pl-up" accept="image/*,video/*,.heic,.heif" multiple aria-label="Upload photos or videos"></label>${P().photos.length ? '<button data-pl="pick">From my photos</button>' : ''}${o.media.length ? '<button data-pl="files">Save files to post</button>' : ''}</div>
+  <div class="row"><label class="up alt">Upload<input type="file" id="pl-up" accept="image/*,video/*,.heic,.heif" multiple aria-label="Upload photos or videos"></label>${P().photos.length ? '<button data-pl="pick">From my photos</button>' : ''}${o.media.length ? '<button data-pl="files">Save files to post</button><button data-pl="toclip">Edit as a clip</button>' : ''}</div>
   ${few.length ? `<p class="hint">${few.map(a => a === 'yt' ? 'YouTube uses the first one.' : `${APPS[a]} uses the first ${K.LIMIT[a]}.`).join(' ')}</p>` : ''}${!o.media.length && L.length && !txt ? '<p class="hint">Add a photo or video before you post it.</p>' : ''}
   <div class="tbl"><h3 class="sub">When</h3>${K.F('Date and time', q + '.at', { type: 'datetime-local' })}${K.F('Reminder', q + '.lead', { opts: LEAD })}${o.kind === 'story' ? K.F('Save to highlight', q + '.hl', { ph: 'Leave empty for none' }) : ''}</div>
   <h3 class="sub">Words</h3>${o.kind === 'post' ? K.F(L.includes('yt') ? 'Title (YouTube uses this)' : 'Title, just for you', q + '.title') : K.F('Title, just for you', q + '.title')}${K.F(o.kind === 'story' ? 'Text on it' : 'Caption', q + '.text', { area: 1 })}<p class="hint cns">${L.map(a => count(o, a)).join('')}</p>
@@ -100,7 +109,8 @@ const DO = {
   open: v => open(v), back: () => go(back), new: () => { open(create().id); setTimeout(() => $(`f-plan-${idx()}-text`)?.focus(), 60); },
   day: v => open(create({ at: slotTime(v), status: 'ready' }).id),
   list: v => { const L = plan().filter(o => o.at?.startsWith(v)).sort((a, b) => ms(a) - ms(b)); A.open(new Date(v + 'T12:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), `<div class="rows">${L.map(row).join('')}</div>`); },
-  mon: v => { mon = +v ? new Date(mon.getFullYear(), mon.getMonth() + +v, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1); K.form(); },
+  view: v => { S().calWeek = v === 'week'; K.save(); K.form(); },
+  mon: v => { if (S().calWeek) { if (+v) wk.setDate(wk.getDate() + 7 * +v); else wk = sunday(); return K.form(); } mon = +v ? new Date(mon.getFullYear(), mon.getMonth() + +v, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1); K.form(); },
   stat: v => edit(() => setStatus(item(), v)),
   kind: v => edit(() => { const o = item(); if (o.kind === v) return; for (const a of Object.keys(o.done || {})) posted(o, a, false); o.kind = v; if (o.status === 'posted') o.status = 'ready'; if (!on(o).length) o.apps.push('ig'); }),
   app: v => { edit(() => { const o = item(), i = o.apps.indexOf(v); if (i < 0) o.apps.push(v); else { if (o.done?.[v]) posted(o, v, false); o.apps.splice(i, 1); } }); if (item().apps.includes(v) && S().app !== v) { S().app = v; K.all(); } },
@@ -108,6 +118,7 @@ const DO = {
   pick: () => K.pickMany('Add to this post', 35, m => item().media.push(...m)),
   files: async () => { const o = item(), n = await N.saveMedia(name(o), o.media.map(m => ({ id: m.id, v: m.v })), on(o).map(a => cap(o, a) && `${APPS[a]}\n${cap(o, a)}`).filter(Boolean).join('\n\n')); toast(n < o.media.length ? `${n} saved to Downloads. ${o.media.length - n} are on your other device.` : 'Saved to Downloads, with the words in a text file'); },
   copy: async v => { await N.copyText(cap(item(), v)); toast(`Copied for ${APPS[v]}`); }, site: v => N.open(SITES[v]),
+  toclip: () => window.FacadeClips.from(item()),
   dup: () => { const n = structuredClone(item()); n.id = 'p' + uid(); n.done = {}; n.status = 'idea'; n.at = ''; edit(() => plan().push(n)); open(n.id); toast('Copied. You’re editing the copy.'); },
   del: () => { edit(() => { plan().splice(idx(), 1); cur = null; K.sec(back); }); toast('Deleted. Undo brings it back.'); },
   snew: () => { edit(() => { (P().snips ||= []).unshift({ id: 's' + uid(), name: '', text: '' }); }); $('f-snips-0-name')?.focus(); }, scopy: async v => { await N.copyText(P().snips[+v].text); toast('Copied'); }, sdel: v => { edit(() => P().snips.splice(+v, 1)); toast('Deleted. Undo brings it back.'); },
@@ -135,11 +146,22 @@ F.addEventListener('drop', e => { const t = spot(e), files = [...e.dataTransfer.
 /* ---------- menus, reminders, start ---------- */
 K.ACT.every = async () => { A.close(); toast('Saving every app…'); const out = []; for (const [a, n] of Object.entries(APPS)) { const c = K.shot(P(), a, true); const b = await new Promise(r => c.toBlob(r, 'image/png')); out.push({ name: n + '.png', data: new Uint8Array(await b.arrayBuffer()) }); } await N.saveAll(`Facade ${P().label || 'profile'}`, out); toast('Saved to Downloads'); };
 const typing = () => /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') && !/checkbox|file|color/.test(document.activeElement.type);
-const MENU = { undo: () => typing() ? N.textUndo(false) : K.undo(), redo: () => typing() ? N.textUndo(true) : K.redo(), newplan: () => DO.new(), copypic: async () => { await D.copyPic(K.shot(P(), S().app, false)); toast('Picture copied'); }, profile: () => go('profile'), cal: () => go('cal'), board: () => go('board'), snips: () => go('snips') };
+const MENU = { undo: () => typing() ? N.textUndo(false) : K.undo(), redo: () => typing() ? N.textUndo(true) : K.redo(), newplan: () => DO.new(), copypic: async () => { await D.copyPic(K.shot(P(), S().app, false)); toast('Picture copied'); }, profile: () => go('profile'), cal: () => go('cal'), board: () => go('board'), snips: () => go('snips'), clips: () => go('clips'), newclip: () => window.FacadeClips.create(), float: () => float(!floating), floatOff: () => { floating = false; K.form(); }, fullOn: () => document.documentElement.classList.add('full'), fullOff: () => document.documentElement.classList.remove('full') };
+// the floating phone: a picture of the whole profile that follows what you change
+let floating = false, ft = 0; const push = async () => { const c = K.shot(P(), S().app, true, 0, .55), b = await new Promise(r => c.toBlob(r, 'image/png')); if (floating) await N.float(new Uint8Array(await b.arrayBuffer())); };
+async function float(on) { floating = on; if (on) await push(); else await N.float(null); K.form(); }
+/* ---------- workspaces ---------- */
+document.addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b && b.tagName === 'BUTTON') go(at[b.dataset.mode]); if (e.target.closest('[data-float]')) float(!floating); });
+let barC = ''; function after(sec) {
+  const m = MODE(sec), R = document.documentElement; R.dataset.mode = m; R.dataset.sec = sec; if (sec !== 'item' && sec !== 'clip') at[m] = sec; for (const b of document.querySelectorAll('#modes button')) { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-pressed', b.dataset.mode === m); }
+  $('quick').insertAdjacentHTML('beforeend', `<button data-float class="${floating ? 'on' : ''}" aria-pressed="${floating}">Float</button>`); if (floating) { clearTimeout(ft); ft = setTimeout(push, 500); }
+  const y = !R.classList.contains('steel'), c = getComputedStyle(document.querySelector('header')).getPropertyValue('--bar').trim(); if (c + y !== barC) { barC = c + y; N.bar(c, y ? 'dark' : ''); } window.FacadeClips?.after(sec);
+}
 N.on('do', k => (MENU[k] || K.ACT[k])?.()); N.on('item', id => open(id));
-let last = ''; D.saved = () => { const seen = new Set(), L = []; for (const p of S().sets) for (const o of p.plan || []) { const t = ms(o); if (t === null || o.status === 'posted' || o.lead === 'off' || seen.has(o.id)) continue; seen.add(o.id); L.push({ id: o.id, profile: p.label || '', at: t - (+o.lead || 0) * 6e4, post: t, title: name(o), apps: on(o).map(a => APPS[a]).join(', ') }); } const j = JSON.stringify(L); if (j !== last) { last = j; N.reminders(L); } };
+let last = ''; D.saved = () => { if (floating) { clearTimeout(ft); ft = setTimeout(push, 500); } const seen = new Set(), L = []; for (const p of S().sets) for (const o of p.plan || []) { const t = ms(o); if (t === null || o.status === 'posted' || o.lead === 'off' || seen.has(o.id)) continue; seen.add(o.id); L.push({ id: o.id, profile: p.label || '', at: t - (+o.lead || 0) * 6e4, post: t, title: name(o), apps: on(o).map(a => APPS[a]).join(', ') }); } const j = JSON.stringify(L); if (j !== last) { last = j; N.reminders(L); } };
 // fill in anything a synced or older plan is missing
 const tidy = () => { for (const p of S().sets) for (const o of p.plan || []) { const b = blank({ id: o.id }); for (const k in b) if (o[k] === undefined || o[k] === null) o[k] = k === 'apps' ? [] : b[k]; if (!STAT[o.status]) o.status = 'idea'; if (!Array.isArray(o.media)) o.media = []; o.media = o.media.filter(m => m?.id); if (!Array.isArray(o.apps)) o.apps = []; } };
 const safely = f => () => { tidy(); return f(); };
-A.ready.then(async () => { const i = await N.info(); mac = i.mac; tidy(); A.kit.ext({ nav: [['cal', 'Calendar', 'cal'], ['board', 'Drafts', 'board'], ['snips', 'Captions', 'quote']], pages: { cal: safely(calPage), board: safely(boardPage), snips: safely(snipPage), item: safely(itemPage) }, planned, open }); D.saved(); if (i.recovered) toast(`Your saved file was damaged, so Facade opened the copy from ${i.recovered.slice(0, 10)}.`); N.up(); setInterval(() => { if (['cal', 'board'].includes(K.sec()) && !typing() && !drag) K.form(); }, 6e4); });
+window.FacadePlanner = { create, open, go, blank };
+A.ready.then(async () => { const i = await N.info(); mac = i.mac; tidy(); A.kit.ext({ nav: [['cal', 'Calendar', 'cal'], ['board', 'Drafts', 'board'], ['snips', 'Captions', 'quote'], ['clips', 'Clips', 'image']], after, pages: { ...window.FacadeClips.pages, cal: safely(calPage), board: safely(boardPage), snips: safely(snipPage), item: safely(itemPage) }, planned, open }); D.saved(); if (i.recovered) toast(`Your saved file was damaged, so Facade opened the copy from ${i.recovered.slice(0, 10)}.`); N.up(); setInterval(() => { if (['cal', 'board'].includes(K.sec()) && !typing() && !drag) K.form(); }, 6e4); });
 })();

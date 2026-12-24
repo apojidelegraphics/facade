@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (k, ...a) => ipcRenderer.invoke('facade:' + k, ...a);
 const api = {};
-for (const k of ['info', 'up', 'kvGet', 'kvPut', 'keys', 'photo', 'putPhoto', 'remove', 'hasVideo', 'save', 'saveAll', 'saveMedia', 'copyPic', 'copyText', 'authGet', 'authSet', 'reminders', 'pref', 'open', 'showFiles', 'textUndo']) api[k] = (...a) => call(k, ...a);
+for (const k of ['info', 'up', 'kvGet', 'kvPut', 'keys', 'photo', 'putPhoto', 'remove', 'hasVideo', 'save', 'saveAll', 'saveMedia', 'copyPic', 'copyText', 'authGet', 'authSet', 'reminders', 'pref', 'open', 'showFiles', 'textUndo', 'float', 'bar', 'menu', 'outOpen', 'outWrite', 'outDone', 'outStop']) api[k] = (...a) => call(k, ...a);
 const where = f => { try { return webUtils.getPathForFile(f) || null; } catch { return null; } };
 // keep the file exactly as it was added. Pasted pictures have no path, so the page passes their contents
 api.keepFile = async (dir, k, f, bytes) => call('keepFile', dir, k, where(f) || bytes, f.name);

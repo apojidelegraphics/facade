@@ -5,13 +5,14 @@
 //   removed/        deleted pictures, kept 8 days so a backup can still find them
 const fs = require('fs'), fsp = fs.promises, path = require('path');
 const KEY = /^[uv][a-z0-9]{4,40}$/, KEEP = 7, GRACE = 8 * 864e5;
-const EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'avif', 'bmp', 'tif', 'tiff', 'mp4', 'mov', 'm4v', 'webm']);
+const EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif', 'avif', 'bmp', 'tif', 'tiff', 'mp4', 'mov', 'm4v', 'webm', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac']);
 const day = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 class Files {
   constructor(dir) {
     this.dir = dir; this.queue = new Map();
     for (const d of ['photos', 'originals', 'videos', 'backups', 'removed']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const f of fs.readdirSync(path.join(dir, 'videos'))) if (f.endsWith('.part')) fs.unlinkSync(path.join(dir, 'videos', f)); // a clip that was still being made when Facade closed
   }
   at(...p) { return path.join(this.dir, ...p); }
   key(k) { if (!KEY.test(String(k))) throw new Error('bad name'); return String(k); }

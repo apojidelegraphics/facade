@@ -3,7 +3,7 @@
 name: Desktop app
 on:
   push:
-    branches: [main]
+    branches: [main, desktop-app]
     paths: ['desktop/**', 'app/**', 'assets/**', '.github/workflows/desktop.yml']
     tags: ['desktop-v*']
   workflow_dispatch:
@@ -17,9 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest,   name: mac-arm64,   builder: "--mac --arm64" }
-          - { os: macos-15-intel, name: mac-x64,     builder: "--mac --x64" }
-          - { os: windows-latest, name: windows-x64, builder: "--win nsis --x64" }
+          # GitHub often has no Apple Silicon machine free, so the Intel one makes both Mac versions
+          - { os: macos-15-intel, name: mac }
+          - { os: windows-latest, name: windows }
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # ad-hoc build, no Apple Developer ID
     defaults:
@@ -40,16 +40,26 @@ jobs:
       - run: npm test
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        run: npx electron-builder ${{ matrix.builder }} --publish never
+        run: npx electron-builder --win nsis --x64 --publish never
       - name: Build (Mac, ad-hoc signed before packaging)
         if: runner.os == 'macOS'
         run: |
-          npx electron-builder ${{ matrix.builder }} --dir --publish never
-          APP=$(ls -d dist/mac*/Facade.app | head -1)
-          xattr -cr "$APP"
-          codesign --force --deep --sign - "$APP"
-          codesign --verify --deep --strict "$APP" && echo "signature ok"
-          npx electron-builder ${{ matrix.builder }} --prepackaged "$APP" --publish never
+          for A in x64 arm64; do
+            npx electron-builder --mac --$A --dir --publish never
+            APP=dist/$([ $A = arm64 ] && echo mac-arm64 || echo mac)/Facade.app
+            xattr -cr "$APP"
+            codesign --force --deep --sign - "$APP"
+            codesign --verify --deep --strict "$APP" && echo "signature ok"
+            lipo -archs "$APP/Contents/MacOS/Facade"
+            npx electron-builder --mac --$A --prepackaged "$APP" --publish never
+          done
+      - name: The finished app starts and stays open
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then BIN=dist/mac/Facade.app/Contents/MacOS/Facade; else BIN=dist/win-unpacked/Facade.exe; fi
+          "$BIN" & PID=$!
+          sleep 12
+          kill -0 $PID && echo "still running"
+          kill $PID || true
       - run: ls -la dist
       - uses: actions/upload-artifact@v4
         with:

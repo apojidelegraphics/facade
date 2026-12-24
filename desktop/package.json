@@ -6,7 +6,10 @@
   "author": "Apoji Delegraphics",
   "private": true,
   "homepage": "https://apojidelegraphics.github.io/facade/",
-  "repository": { "type": "git", "url": "https://github.com/apojidelegraphics/facade.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/apojidelegraphics/facade.git"
+  },
   "main": "main.js",
   "scripts": {
     "web": "node scripts/build-web.js",
@@ -17,28 +20,51 @@
   "devDependencies": {
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
+    "mediabunny": "^1.66.8",
     "playwright-core": "^1.55.0"
   },
   "build": {
     "appId": "com.apojidelegraphics.facade",
     "productName": "Facade",
     "copyright": "© 2026 Apoji Group",
-    "files": ["main.js", "preload.js", "lib/**", "web/**", "assets/icon.png", "assets/tray*.png"],
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "web/**",
+      "assets/icon.png",
+      "assets/tray*.png"
+    ],
     "mac": {
       "category": "public.app-category.social-networking",
       "icon": "assets/icon.png",
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false,
       "artifactName": "Facade-${version}-mac-${arch}.${ext}"
     },
-    "dmg": { "title": "Facade ${version}" },
+    "dmg": {
+      "title": "Facade ${version}"
+    },
     "win": {
       "icon": "assets/icon.png",
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "artifactName": "Facade-Setup-${version}.${ext}"
     },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

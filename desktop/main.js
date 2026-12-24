@@ -6,7 +6,7 @@ const MAC = process.platform === 'darwin', ORIGIN = 'facade://app', HOME = ORIGI
 const TEST = !app.isPackaged && process.env.FACADE_TEST_DIR;
 if (TEST) app.setPath('userData', TEST);
 protocol.registerSchemesAsPrivileged([{ scheme: 'facade', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
-let win, tray, files, rem, quitting = false, prefs = {}, tellTray = false;
+let win, floatWin, floatPng = null, tray, files, rem, quitting = false, prefs = {}, tellTray = false;
 
 /* ---------- settings ---------- */
 const prefFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -19,15 +19,16 @@ function setPref(k, v) {
 }
 
 /* ---------- serving the app's own files ---------- */
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', txt: 'text/plain', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', txt: 'text/plain', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mjs: 'text/javascript; charset=utf-8', jpeg: 'image/jpeg', gif: 'image/gif', avif: 'image/avif', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac' };
 const SB = 'https://yzbnxpkuhlxsuwzbjifx.supabase.co';
 const CSP = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: ${SB}; media-src 'self' blob:; connect-src 'self' data: blob: ${SB} ${SB.replace('https', 'wss')}; base-uri 'none'; form-action 'none'; frame-src 'none'`;
 const typeOf = f => TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
 async function serve(req) {
   const u = new URL(req.url), p = decodeURIComponent(u.pathname);
-  const m = /^\/media\/(v[a-z0-9]{4,40})$/.exec(p);
+  if (p === '/float.png') return new Response(floatPng || '', { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } });
+  const m = /^\/media\/([uv][a-z0-9]{4,40})$/.exec(p);
   if (m) {
-    const f = files.find('videos', m[1]); if (!f) return new Response('', { status: 404 });
+    const f = m[1][0] === 'u' ? files.best(m[1]) : files.find('videos', m[1]); if (!f) return new Response('', { status: 404 });
     const size = (await fsp.stat(f)).size, r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') || ''), a = r ? +r[1] : 0, b = r && r[2] ? Math.min(+r[2], size - 1) : size - 1;
     if (a >= size) return new Response('', { status: 416, headers: { 'content-range': `bytes */${size}` } });
     const { Readable } = require('stream');
@@ -43,12 +44,13 @@ const OPEN = /^https:\/\/((www\.)?(instagram|tiktok|facebook|youtube)\.com|x\.co
 const openUrl = u => { if (OPEN.test(String(u))) shell.openExternal(u); };
 function makeWindow(show = true) {
   let b = {}; try { b = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'window.json'), 'utf8')); const { screen } = require('electron'), d = screen.getDisplayMatching(b).workArea; if (b.x > d.x + d.width - 80 || b.y > d.y + d.height - 80 || b.x + b.width < d.x + 80 || b.y < d.y - 20) b = { width: b.width, height: b.height }; } catch {}
-  win = new BrowserWindow({ width: 1480, height: 940, ...b, minWidth: 1040, minHeight: 640, show: false, title: 'Facade', backgroundColor: '#7787a6', icon: path.join(__dirname, 'assets/icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } });
+  win = new BrowserWindow({ width: 1480, height: 940, ...b, minWidth: 1040, minHeight: 640, show: false, title: 'Facade', backgroundColor: '#3b4a6e', titleBarStyle: 'hidden', ...(MAC ? { trafficLightPosition: { x: 18, y: 19 } } : { titleBarOverlay: { color: '#3b4a6e', symbolColor: '#ffffff', height: 51 } }), icon: path.join(__dirname, 'assets/icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } });
   if (b.max) win.maximize();
   win.once('ready-to-show', () => { if (show) win.show(); });
   win.webContents.setWindowOpenHandler(({ url }) => { openUrl(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(HOME)) { e.preventDefault(); openUrl(url); } });
   win.webContents.on('context-menu', (_e, p) => { if (!p.isEditable && !p.selectionText) return; const m = p.dictionarySuggestions.slice(0, 4).map(w => ({ label: w, click: () => win.webContents.replaceMisspelling(w) })); if (m.length) m.push({ type: 'separator' }); Menu.buildFromTemplate([...m, ...(p.isEditable ? [{ role: 'cut' }] : []), { role: 'copy' }, ...(p.isEditable ? [{ role: 'paste' }, { role: 'selectAll' }] : [])]).popup({ window: win }); });
+  const full = v => pageUp && win.webContents.send('do', v ? 'fullOn' : 'fullOff'); win.on('enter-full-screen', () => full(true)); win.on('leave-full-screen', () => full(false));
   let ok = false;
   win.on('close', async e => {
     if (ok) return; e.preventDefault();
@@ -57,7 +59,7 @@ function makeWindow(show = true) {
     if (!quitting && prefs.stay && rem.waiting()) { win.hide(); if (!MAC && !tellTray) { tellTray = true; note('Facade is still running', 'So your post reminders work. Quit it from the icon near the clock.'); } return; }
     ok = true; if (win && !win.isDestroyed()) win.close(); if (quitting || !MAC) app.quit();
   });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; pageUp = false; if (floatWin) floatWin.destroy(); });
   win.loadURL(HOME);
 }
 async function flush() { if (!win || win.isDestroyed()) return; try { await Promise.race([win.webContents.executeJavaScript('window.FacadeApp&&FacadeApp.kit.flush().then(()=>1)'), new Promise(r => setTimeout(r, 4000))]); } catch {} await files.idle(); }
@@ -81,9 +83,9 @@ function menus() {
   const own = [{ label: 'Keep running for reminders', type: 'checkbox', checked: prefs.stay, click: i => setPref('stay', i.checked) }, { label: 'Open when I sign in to this computer', type: 'checkbox', checked: prefs.login, click: i => setPref('login', i.checked) }];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(MAC ? [{ label: 'Facade', submenu: [{ role: 'about' }, { label: 'Check for updates…', click: () => updates(true) }, { type: 'separator' }, ...own, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
-    { label: 'File', submenu: [cmd('New planned post', 'newplan', 'CmdOrCtrl+N'), cmd('New profile', 'new', 'CmdOrCtrl+Shift+N'), { type: 'separator' }, cmd('Save picture…', 'save', 'CmdOrCtrl+S'), cmd('Copy picture', 'copypic', 'CmdOrCtrl+Shift+C'), cmd('Save every app’s picture…', 'every', 'CmdOrCtrl+Shift+S'), cmd('Compare', 'cmp', 'CmdOrCtrl+Shift+D'), { type: 'separator' }, cmd('Save backup file…', 'backup'), { label: 'Go back to a daily backup…', click: restore }, { label: MAC ? 'Show my files in Finder' : 'Show my files', click: () => shell.openPath(files.dir) }, { type: 'separator' }, MAC ? { role: 'close' } : { role: 'quit' }] },
+    { label: 'File', submenu: [cmd('New planned post', 'newplan', 'CmdOrCtrl+N'), cmd('New clip', 'newclip', 'CmdOrCtrl+Alt+N'), cmd('New profile', 'new', 'CmdOrCtrl+Shift+N'), { type: 'separator' }, cmd('Save picture…', 'save', 'CmdOrCtrl+S'), cmd('Copy picture', 'copypic', 'CmdOrCtrl+Shift+C'), cmd('Save every app’s picture…', 'every', 'CmdOrCtrl+Shift+S'), cmd('Compare', 'cmp', 'CmdOrCtrl+Shift+D'), { type: 'separator' }, cmd('Save backup file…', 'backup'), { label: 'Go back to a daily backup…', click: restore }, { label: MAC ? 'Show my files in Finder' : 'Show my files', click: () => shell.openPath(files.dir) }, { type: 'separator' }, MAC ? { role: 'close' } : { role: 'quit' }] },
     { label: 'Edit', submenu: [cmd('Undo', 'undo', 'CmdOrCtrl+Z'), cmd('Redo', 'redo', 'CmdOrCtrl+Shift+Z'), { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'View', submenu: [cmd('Profile', 'profile', 'CmdOrCtrl+1'), cmd('Calendar', 'cal', 'CmdOrCtrl+2'), cmd('Drafts', 'board', 'CmdOrCtrl+3'), cmd('Captions', 'snips', 'CmdOrCtrl+4'), { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
+    { label: 'View', submenu: [cmd('Profile', 'profile', 'CmdOrCtrl+1'), cmd('Calendar', 'cal', 'CmdOrCtrl+2'), cmd('Drafts', 'board', 'CmdOrCtrl+3'), cmd('Captions', 'snips', 'CmdOrCtrl+4'), cmd('Clips', 'clips', 'CmdOrCtrl+5'), { type: 'separator' }, cmd('Float the phone on top', 'float', 'CmdOrCtrl+Shift+F'), { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
     ...(MAC ? [{ role: 'windowMenu' }] : [{ label: 'Settings', submenu: own }]),
     { label: 'Help', submenu: [{ label: 'Facade website', click: () => openUrl(SITE) }, ...(MAC ? [] : [{ label: 'Check for updates…', click: () => updates(true) }, { label: `Facade ${app.getVersion()}`, enabled: false }])] }]));
   if (tray) { const n = rem.next(); tray.setContextMenu(Menu.buildFromTemplate([{ label: n.length ? 'Coming up' : 'Nothing planned', enabled: false }, ...n.map(r => ({ label: `${new Date(r.post).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}  ${r.title.slice(0, 40)}`, click: () => send('item', r.id) })), { type: 'separator' }, { label: 'New planned post', click: () => send('do', 'newplan') }, { label: 'Open Facade', click: front }, { type: 'separator' }, { label: 'Quit Facade', click: () => app.quit() }])); }
@@ -106,6 +108,19 @@ async function updates(asked) {
     else if (asked) dialog.showMessageBox(win, { message: 'You have the newest Facade', detail: `Version ${app.getVersion()}` });
   } catch { if (asked) dialog.showMessageBox(win, { message: 'Couldn’t check for updates', detail: 'Check your connection and try again.' }); }
 }
+
+/* ---------- the phone in its own little window, on top of everything ---------- */
+function floatPhone(png) {
+  floatPng = png ? Buffer.from(png) : floatPng;
+  if (floatWin) { if (png) floatWin.webContents.executeJavaScript('show()').catch(() => {}); return true; }
+  floatWin = new BrowserWindow({ width: 300, height: 660, minWidth: 200, minHeight: 300, alwaysOnTop: true, fullscreenable: false, maximizable: false, minimizable: false, title: 'Facade phone', titleBarStyle: 'hidden', ...(MAC ? { trafficLightPosition: { x: 8, y: 7 } } : { titleBarOverlay: { color: '#1c2744', symbolColor: '#ffffff', height: 27 } }), backgroundColor: '#1c2744', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  floatWin.setAlwaysOnTop(true, 'floating'); if (MAC) floatWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); floatWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  floatWin.on('closed', () => { floatWin = null; if (win && pageUp) win.webContents.send('do', 'floatOff'); }); floatWin.loadURL(ORIGIN + '/app/float.html'); return true;
+}
+
+/* ---------- writing a finished clip, piece by piece ---------- */
+const outs = new Map();
+async function outClose(v, keep) { const o = outs.get(v); if (!o) return false; outs.delete(v); await o.h.close(); if (keep) await fsp.rename(o.f, o.f.slice(0, -5)); else await fsp.unlink(o.f).catch(() => {}); return true; }
 
 /* ---------- what the page can ask for ---------- */
 const safe = n => String(n).normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80).trim() || 'facade';
@@ -135,6 +150,12 @@ const API = {
   authSet: (k, v) => { const a = readAuth(); if (v === null) delete a[k]; else a[String(k)] = String(v); if (!safeStorage.isEncryptionAvailable()) return false; fs.writeFileSync(auth(), safeStorage.encryptString(JSON.stringify(a))); return true; },
   reminders: l => { rem.set(l); rem.check(); menus(); },
   pref: (k, v) => setPref(k, v),
+  float: b => b === null ? (floatWin?.close(), false) : floatPhone(b),
+  bar: (c, t) => { if (!MAC && win && /^#[0-9a-f]{6}$/i.test(c)) win.setTitleBarOverlay({ color: c, symbolColor: t === 'dark' ? '#111111' : '#ffffff', height: 51 }); },
+  menu: () => Menu.getApplicationMenu().popup({ window: win, x: 10, y: 50 }),
+  outOpen: async v => { const f = files.at('videos', files.key(v) + '.mp4.part'); if (v[0] !== 'v' || outs.has(v)) throw new Error('bad name'); outs.set(v, { f, h: await fsp.open(f, 'w') }); return true; },
+  outWrite: async (v, pos, b) => { const o = outs.get(v); if (!o) throw new Error('closed'); await o.h.write(Buffer.from(b), 0, b.byteLength, pos); },
+  outDone: v => outClose(v, true), outStop: v => outClose(v, false),
   open: u => openUrl(u),
   showFiles: () => shell.openPath(files.dir),
   textUndo: redo => redo ? win.webContents.redo() : win.webContents.undo(),
