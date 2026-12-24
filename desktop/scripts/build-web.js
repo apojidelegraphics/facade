@@ -4,7 +4,7 @@ const root = path.join(__dirname, '..', '..'), out = path.join(__dirname, '..', 
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, 'app'), path.join(out, 'app'), { recursive: true });
 fs.cpSync(path.join(root, 'assets'), path.join(out, 'assets'), { recursive: true, filter: f => !/[\\/](screens|readme)([\\/]|$)|share\.png$|home\.(css|js)$/.test(f) });
-for (const f of ['desk.js', 'planner.js', 'clips.js', 'desk.css', 'float.html', 'float.js']) fs.copyFileSync(path.join(__dirname, '..', 'ext', f), path.join(out, 'app', f));
+for (const f of ['desk.js', 'planner.js', 'clips.js', 'desk.css', 'float.js']) fs.copyFileSync(path.join(__dirname, '..', 'ext', f), path.join(out, 'app', f));
 fs.mkdirSync(path.join(out, 'app', 'vendor'), { recursive: true });
 for (const [a, b] of [['dist/bundles/mediabunny.min.mjs', 'mediabunny.mjs'], ['LICENSE', 'mediabunny-LICENSE.txt']]) fs.copyFileSync(path.join(__dirname, '..', 'node_modules', 'mediabunny', a), path.join(out, 'app', 'vendor', b));
 const page = path.join(out, 'app', 'index.html');
@@ -19,4 +19,6 @@ swap('href="../"', 'href="https://apojidelegraphics.github.io/facade/" target="_
 swap('<title>Facade app</title>', '<title>Facade</title>');
 swap('Profile manager</small>', 'Social media manager</small>');
 fs.writeFileSync(page, h);
+// the floating phone is the same page with only the preview
+fs.writeFileSync(path.join(out, 'app', 'float.html'), h.replace(/<script src="(sync|clips|planner|desk|\.\.\/assets\/(vendor|sound|art))[^>]*><\/script>/g, '').replace('<script src="app.js', '<script src="float.js"></script><script src="app.js').replace('<title>Facade</title>', '<title>Facade phone</title>'));
 console.log('desktop/web ready, from website files', v);

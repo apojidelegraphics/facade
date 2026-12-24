@@ -27,8 +27,9 @@ const D = window.FacadeDesk = {
   auth: { getItem: k => N.authGet(k), setItem: (k, v) => N.authSet(k, v), removeItem: k => N.authSet(k, null) },
 };
 const R = document.documentElement, $ = i => document.getElementById(i), mac = /Mac/.test(navigator.platform); R.classList.add('desk', mac ? 'mac' : 'win'); R.dataset.mode = 'profile';
-// the window's own top bar and the app's header are one bar, and the apps move to a sidebar
-const side = document.createElement('div'); side.id = 'side'; $('stage').before(side); side.append($('apps'), $('nav'));
+// the window's own top bar and the app's header are one bar, the light beams sit behind everything, and photos get a tray that is always there
+const side = document.createElement('div'); side.id = 'side'; $('stage').before(side); side.append($('nav')); const tray = document.createElement('div'); tray.id = 'tray'; side.append(tray);
+const back = document.createElement('div'); back.id = 'back'; back.setAttribute('aria-hidden', 'true'); back.append($('wall'), $('art'), $('tint'), $('glit')); $('app').prepend(back);
 const modes = document.createElement('div'); modes.id = 'modes'; modes.setAttribute('role', 'group'); modes.setAttribute('aria-label', 'Workspace'); modes.innerHTML = '<button data-mode="profile">Profile</button><button data-mode="plan">Planner</button><button data-mode="clips">Clips</button>'; document.querySelector('header h1').after(modes);
 if (!mac) { const b = document.createElement('button'); b.id = 'mbtn'; b.setAttribute('aria-label', 'Menu'); b.textContent = '☰'; b.onclick = () => N.menu(); document.querySelector('header').prepend(b); }
 })();

@@ -6,14 +6,14 @@ const MAC = process.platform === 'darwin', ORIGIN = 'facade://app', HOME = ORIGI
 const TEST = !app.isPackaged && process.env.FACADE_TEST_DIR;
 if (TEST) app.setPath('userData', TEST);
 protocol.registerSchemesAsPrivileged([{ scheme: 'facade', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
-let win, floatWin, floatPng = null, tray, files, rem, quitting = false, prefs = {}, tellTray = false;
+let win, floatWin, tray, files, rem, quitting = false, prefs = {}, tellTray = false;
 
 /* ---------- settings ---------- */
 const prefFile = () => path.join(app.getPath('userData'), 'settings.json');
 const savePrefs = () => { try { fs.writeFileSync(prefFile(), JSON.stringify(prefs)); } catch {} };
-const loadPrefs = () => { prefs = { stay: true, login: false }; try { Object.assign(prefs, JSON.parse(fs.readFileSync(prefFile(), 'utf8'))); } catch {} };
+const loadPrefs = () => { prefs = { stay: true, login: false, copies: true }; try { Object.assign(prefs, JSON.parse(fs.readFileSync(prefFile(), 'utf8'))); } catch {} };
 function setPref(k, v) {
-  if (k !== 'stay' && k !== 'login') return prefs; prefs[k] = !!v;
+  if (!['stay', 'login', 'copies'].includes(k)) return prefs; prefs[k] = !!v;
   if (k === 'login' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: prefs.login, args: ['--hidden'] });
   savePrefs(); menus(); return prefs;
 }
@@ -25,7 +25,7 @@ const CSP = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 const typeOf = f => TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
 async function serve(req) {
   const u = new URL(req.url), p = decodeURIComponent(u.pathname);
-  if (p === '/float.png') return new Response(floatPng || '', { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } });
+  const ph = /^\/photo\/(u[a-z0-9]{4,40})$/.exec(p); if (ph) { const b = await files.getPhoto(ph[1]); return new Response(b || '', { status: b ? 200 : 404, headers: { 'content-type': 'image/jpeg' } }); }
   const m = /^\/media\/([uv][a-z0-9]{4,40})$/.exec(p);
   if (m) {
     const f = m[1][0] === 'u' ? files.best(m[1]) : files.find('videos', m[1]); if (!f) return new Response('', { status: 404 });
@@ -110,11 +110,10 @@ async function updates(asked) {
 }
 
 /* ---------- the phone in its own little window, on top of everything ---------- */
-function floatPhone(png) {
-  floatPng = png ? Buffer.from(png) : floatPng;
-  if (floatWin) { if (png) floatWin.webContents.executeJavaScript('show()').catch(() => {}); return true; }
-  floatWin = new BrowserWindow({ width: 300, height: 660, minWidth: 200, minHeight: 300, alwaysOnTop: true, fullscreenable: false, maximizable: false, minimizable: false, title: 'Facade phone', titleBarStyle: 'hidden', ...(MAC ? { trafficLightPosition: { x: 8, y: 7 } } : { titleBarOverlay: { color: '#1c2744', symbolColor: '#ffffff', height: 27 } }), backgroundColor: '#1c2744', webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
-  floatWin.setAlwaysOnTop(true, 'floating'); if (MAC) floatWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); floatWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+function floatPhone(on) {
+  if (!on) { floatWin?.close(); return false; } if (floatWin) { floatWin.show(); return true; }
+  floatWin = new BrowserWindow({ width: 330, height: 750, minWidth: 220, minHeight: 360, alwaysOnTop: true, fullscreenable: false, maximizable: false, minimizable: false, title: 'Facade phone', titleBarStyle: 'hidden', ...(MAC ? { trafficLightPosition: { x: 9, y: 10 } } : { titleBarOverlay: { color: '#10131c', symbolColor: '#ffffff', height: 34 } }), backgroundColor: '#10131c', webPreferences: { preload: path.join(__dirname, 'preload-float.js'), contextIsolation: true, sandbox: true, nodeIntegration: false } });
+  floatWin.setAlwaysOnTop(true, 'floating'); if (MAC) floatWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); floatWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); floatWin.webContents.on('will-navigate', e => e.preventDefault());
   floatWin.on('closed', () => { floatWin = null; if (win && pageUp) win.webContents.send('do', 'floatOff'); }); floatWin.loadURL(ORIGIN + '/app/float.html'); return true;
 }
 
@@ -125,6 +124,15 @@ async function outClose(v, keep) { const o = outs.get(v); if (!o) return false; 
 /* ---------- what the page can ask for ---------- */
 const safe = n => String(n).normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80).trim() || 'facade';
 const spare = async (dir, name) => { const e = path.extname(name), b = path.basename(name, e); let f = path.join(dir, name); for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${b} ${i}${e}`); return f; };
+/* ---------- a plain copy of every picture and video in Pictures/Facade. Facade never deletes anything there ---------- */
+const picDir = () => TEST ? path.join(TEST, 'Pictures') : path.join(app.getPath('pictures'), 'Facade'); let nameMap = null, copying = null;
+const names = () => { if (!nameMap) { try { nameMap = JSON.parse(fs.readFileSync(files.at('names.json'), 'utf8')); } catch { nameMap = {}; } } return nameMap; }, saveNames = () => { try { fs.writeFileSync(files.at('names.json'), JSON.stringify(nameMap)); } catch {} };
+function copyPics() { return copying ||= (async () => {
+  const doneF = files.at('copied.json'); let done = {}; try { done = JSON.parse(fs.readFileSync(doneF, 'utf8')); } catch {}
+  if (prefs.copies) { const s = await files.getState() || '', seen = new Set(); for (const m of s.matchAll(/\{"id":"(u[a-z0-9]+)"[^{}]*?\}/g)) { const v = /"v":"(v[a-z0-9]+)"/.exec(m[0])?.[1], k = v || m[1]; if (seen.has(k) || done[k]) continue; seen.add(k); const f = files.best(m[1], v); if (!f || (v && !files.find('videos', v))) continue;
+    try { fs.mkdirSync(picDir(), { recursive: true }); const n = safe(path.basename(names()[k] || (v ? 'Facade clip' : 'Photo'), path.extname(names()[k] || ''))) + path.extname(f), to = await spare(picDir(), n); await fsp.copyFile(f, to, fs.constants.COPYFILE_FICLONE); done[k] = path.basename(to); } catch { break; } } fs.writeFileSync(doneF, JSON.stringify(done)); }
+  return { copies: prefs.copies, copied: Object.keys(done).length };
+})().finally(() => { copying = null; }); }
 const auth = () => path.join(app.getPath('userData'), 'signin.bin');
 let authMem = null;
 function readAuth() { if (authMem) return authMem; authMem = {}; try { if (safeStorage.isEncryptionAvailable()) authMem = JSON.parse(safeStorage.decryptString(fs.readFileSync(auth()))); } catch {} return authMem; }
@@ -132,14 +140,14 @@ const API = {
   info: () => ({ version: app.getVersion(), mac: MAC, prefs, recovered: files.recovered || null }),
   up: () => { pageUp = true; for (const a of waiting.splice(0)) win.webContents.send(...a); },
   kvGet: async k => k === 'state' ? files.getState() : k === 'sync' ? fsp.readFile(files.at('sync.json'), 'utf8').catch(() => null) : null,
-  kvPut: (k, v) => k === 'state' ? files.putState(String(v)) : k === 'sync' ? files.write('sync.json', String(v)) : null,
+  kvPut: (k, v) => k === 'state' ? files.putState(String(v)).then(() => { floatWin?.webContents.send('changed'); }) : k === 'sync' ? files.write('sync.json', String(v)) : null,
   keys: () => files.keys(),
   photo: k => files.getPhoto(k),
   putPhoto: (k, b) => files.putPhoto(k, Buffer.from(b)),
   remove: k => files.remove(k),
   hasVideo: v => !!files.find('videos', v),
   // a path only ever comes from preload, which reads it off a file the person picked or dropped
-  keepFile: (dir, k, p, name) => ['originals', 'videos'].includes(dir) ? files.copyIn(dir, k, typeof p === 'string' ? p : Buffer.from(p), name) : false,
+  keepFile: (dir, k, p, name) => { if (['originals', 'videos'].includes(dir)) { names()[k] = String(name || '').slice(0, 120); saveNames(); } return ['originals', 'videos'].includes(dir) ? files.copyIn(dir, k, typeof p === 'string' ? p : Buffer.from(p), name) : false; },
   convert: async p => { try { const i = await nativeImage.createThumbnailFromPath(p, { width: 1400, height: 1400 }); return i.isEmpty() ? null : i.toJPEG(90); } catch { return null; } },
   save: async (name, b) => { const r = TEST ? { filePath: path.join(TEST, safe(name)) } : await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), safe(name)) }); if (r.canceled || !r.filePath) return false; await fsp.writeFile(r.filePath, Buffer.from(b)); return true; },
   saveAll: async (folder, list) => { const d = await spare(TEST || app.getPath('downloads'), safe(folder)); await fsp.mkdir(d); for (const f of list) await fsp.writeFile(await spare(d, safe(f.name)), Buffer.from(f.data)); if (!TEST) shell.openPath(d); return list.length; },
@@ -150,7 +158,8 @@ const API = {
   authSet: (k, v) => { const a = readAuth(); if (v === null) delete a[k]; else a[String(k)] = String(v); if (!safeStorage.isEncryptionAvailable()) return false; fs.writeFileSync(auth(), safeStorage.encryptString(JSON.stringify(a))); return true; },
   reminders: l => { rem.set(l); rem.check(); menus(); },
   pref: (k, v) => setPref(k, v),
-  float: b => b === null ? (floatWin?.close(), false) : floatPhone(b),
+  float: on => floatPhone(!!on),
+  copies: () => copyPics(), showPics: () => { fs.mkdirSync(picDir(), { recursive: true }); return shell.openPath(picDir()); },
   bar: (c, t) => { if (!MAC && win && /^#[0-9a-f]{6}$/i.test(c)) win.setTitleBarOverlay({ color: c, symbolColor: t === 'dark' ? '#111111' : '#ffffff', height: 51 }); },
   menu: () => Menu.getApplicationMenu().popup({ window: win, x: 10, y: 50 }),
   outOpen: async v => { const f = files.at('videos', files.key(v) + '.mp4.part'); if (v[0] !== 'v' || outs.has(v)) throw new Error('bad name'); outs.set(v, { f, h: await fsp.open(f, 'w') }); return true; },
@@ -174,7 +183,9 @@ else {
     rem = new Reminders(path.join(app.getPath('userData'), 'reminders.json'), fire);
     protocol.handle('facade', serve);
     const allow = p => p === 'clipboard-sanitized-write'; session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(allow(p))); session.defaultSession.setPermissionCheckHandler((_w, p) => allow(p));
-    for (const [k, f] of Object.entries(API)) ipcMain.handle('facade:' + k, (e, ...a) => { if (!e.senderFrame || new URL(e.senderFrame.url).protocol !== 'facade:') throw new Error('not allowed'); return f(...a); });
+    for (const [k, f] of Object.entries(API)) ipcMain.handle('facade:' + k, (e, ...a) => { if (!e.senderFrame || new URL(e.senderFrame.url).protocol !== 'facade:' || e.sender === floatWin?.webContents) throw new Error('not allowed'); return f(...a); });
+    // the floating phone can only look
+    const LOOK = { get: () => files.getState(), hasVideo: v => !!files.find('videos', v) }; for (const [k, f] of Object.entries(LOOK)) ipcMain.handle('float:' + k, (e, ...a) => { if (e.sender !== floatWin?.webContents) throw new Error('not allowed'); return f(...a); });
     if (!TEST) { const t = nativeImage.createFromPath(path.join(__dirname, 'assets', MAC ? 'trayTemplate.png' : 'tray-color.png')); if (MAC) t.setTemplateImage(true); tray = new Tray(t); tray.setToolTip('Facade'); if (!MAC) tray.on('click', front); }
     if (MAC) app.setAboutPanelOptions({ applicationName: 'Facade', applicationVersion: app.getVersion(), copyright: 'Made by Apoji Delegraphics and Studios' });
     menus(); makeWindow(!process.argv.includes('--hidden') && !(MAC && app.getLoginItemSettings().wasOpenedAtLogin)); rem.start(); powerMonitor.on('resume', () => rem.check()); setTimeout(() => updates(false), 8000); setInterval(() => updates(false), 6 * 36e5);

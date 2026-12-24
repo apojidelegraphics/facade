@@ -108,8 +108,10 @@ const ago=()=>{const s=(Date.now()-lastOk)/1e3;return s<60?'JUST NOW':s<3600?Mat
 const line=()=>!user?null:!M||M.user!==user.id?'SYNC: WAITING FOR YOU':!M.on?'SYNC: OFF':st==='busy'?'SYNC: ON // SAVING':st==='offline'?'SYNC: ON // OFFLINE, WILL RETRY':st==='error'?'SYNC: ON // COULDN’T SAVE, WILL RETRY':'SYNC: ON'+(lastOk?' // SAVED '+ago():'');
 window.facadeStatus=line;
 function set(s){st=s;paint()}
+window.FacadeCloud={on:()=>!!active()&&!M.keep,note:()=>!user?'Sign in with Nexus to use this.':!active()?'Turn on syncing first.':M.keep?'Off. Your other devices show an empty spot for these pictures.':`${M.up.length} of 200 saved. Smaller copies, private to you. Videos stay on this computer.`,
+ set:on=>{if(!user){mode='in';panel();return false}if(!active()){panel();return false}M.keep=!on;saveM();paint();if(on){A.toast('Saving your pictures to the cloud…');soon(200)}return true}};
 function paint(){const n=user?(me.username||me.nickname||'Account'):'Sign in';for(const b of document.querySelectorAll('[data-acct]')){b.querySelector('span').textContent=n;b.classList.toggle('in',!!user);b.title=user?'Nexus account':'Sign in with Nexus'}
- const l=line();if(l)$('stx').textContent=l;const k=$('keepb');k.hidden=!user;k.setAttribute('aria-pressed',!M||M.keep);const s=$('acS');if(s&&l)s.textContent=l}
+ const l=line();if(l)$('stx').textContent=l;const k=$('keepb');k.hidden=!user;k.setAttribute('aria-pressed',!!M&&!M.keep);const s=$('acS');if(s&&l)s.textContent=l}
 const say=t=>{const e=$('acE');if(e){e.textContent=t;e.hidden=!t}};
 const nice=e=>/invalid login/i.test(e.message)?'That email and password don’t match.':/not confirmed/i.test(e.message)?'Check your email and confirm your account first.':/registered/i.test(e.message)?'That email already has an account. Sign in instead.':/fetch|network|load failed/i.test(e.message)?'Couldn’t reach Nexus. Check your connection.':e.message;
 function panel(){
@@ -117,7 +119,7 @@ function panel(){
  if(M&&M.user!==user.id){A.open('Whose profiles are these?',`<div class="ac"><p>This ${HERE} has profiles that were synced with a different Nexus account.</p><div class="row"><button data-ac="adopt" class="go">Add them to ${esc(me.username||'my account')}</button><button data-ac="replace">Remove them and load mine</button></div><p class="hint">Removing only clears this ${HERE}. Anything already synced is still in the other account.</p></div>`);return}
  A.open('Nexus account',`<div class="ac"><p><b>${esc(me.nickname||me.username||'Signed in')}</b>${me.username?' @'+esc(me.username):''}<br><span class="hint">${esc(user.email||'')}</span></p><p id="acS" class="stl"></p>
  <label class="ck"><input type="checkbox" id="acOn"${M?.on?' checked':''}>Sync profiles on this device</label>
- <label class="ck"><input type="checkbox" id="acK"${M?.keep?' checked':''}>Keep photos on this device</label><p class="hint">${M?.keep?'Photos aren’t uploaded. Other devices show an empty spot until you add them there.':'Photos upload to a private folder only you can open, up to 200.'}</p>
+ <label class="ck"><input type="checkbox" id="acK"${M?.keep?'':' checked'}>Save pictures to my Nexus cloud</label><p class="hint">${M?.keep?'Off. Pictures stay on this device, and your other devices show an empty spot.':'On. Pictures upload to a private folder only you can open, up to 200, so your other devices get them too.'}</p>
  <p id="acE" class="err" role="alert" hidden></p><div class="row"><button data-ac="now" class="go">Sync now</button><button data-ac="out">Sign out</button><button data-ac="outrm">Sign out and clear this ${HERE}</button></div>
  <p class="hint">${DESK?'':'Signing out here also signs you out of Nexus in this browser. '}Your profiles stay unless you clear them.</p>
  <details><summary>Delete my synced data</summary><div class="row" style="margin-top:8px">${M?.up.length?'<button data-ac="delph">Delete uploaded photos</button>':''}<button data-ac="wipe">Delete everything Facade saved in my account</button></div><p class="hint">The profiles in this ${HERE} stay.</p></details></div>`);paint()}
@@ -138,7 +140,7 @@ document.addEventListener('click',async e=>{
  if(k==='delph'){if(!sure(b,'Delete uploaded photos?'))return;M.keep=true;await dropPhotos();panel();A.toast('Uploaded photos deleted. This device still has its own.')}
  if(k==='wipe'){if(!sure(b,'Delete it all? This can’t be undone'))return;M.on=false;saveM();await dropPhotos();for(const l of await links())await dropLink(l.id);const{error}=await sb.from('facade_profiles').delete().eq('user_id',user.id);if(error)throw error;M.rev={};saveM();set('off');panel();A.toast('Deleted from your account. Syncing is off.')}
  }catch(x){say(nice(x))}});
-document.addEventListener('change',e=>{if(!M)return;if(e.target.id==='acOn'){M.on=e.target.checked;saveM();paint();if(M.on)sync()}if(e.target.id==='acK'){M.keep=e.target.checked;saveM();panel();if(!M.keep)soon(200)}});
+document.addEventListener('change',e=>{if(!M)return;if(e.target.id==='acOn'){M.on=e.target.checked;saveM();paint();if(M.on)sync()}if(e.target.id==='acK'){M.keep=!e.target.checked;saveM();panel();if(!M.keep)soon(200)}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='acF'&&e.target.id!=='acR')return;e.preventDefault();const g=e.target.querySelector('.go');g.disabled=true;say('');
  try{if(e.target.id==='acR'){const{error}=await sb.auth.updateUser({password:$('acP').value,data:{must_change_password:false}});if(error)throw error;A.close();A.toast('New password saved');return}
   const email=$('acM').value.trim(),password=$('acP').value;

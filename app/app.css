@@ -135,3 +135,5 @@ dialog:has(.ac){width:min(94vw,560px)}
 .view header,.view #links,.view #nav,.view #edit,.view #status,.view #quick{display:none!important}
 .view #app{display:flex!important;flex-direction:column}.view #stage{flex:1;min-height:0}
 .view #vbar{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;align-items:center;padding:10px 14px;background:#10131c;color:#fff;font-size:15px;text-align:center}.view #vbar a{color:#ffb55e}
+
+figure[data-cmp]{cursor:pointer}figure[data-cmp] button{margin-top:6px}figure[data-cmp]:hover img{outline:3px solid #ff9a2e}

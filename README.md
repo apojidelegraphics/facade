@@ -19,6 +19,9 @@ The website is a profile manager. The [desktop app](https://github.com/apojidele
 - A calendar and a drafts board, with the phone showing how your profile will look after your next posts
 - Reminders when it's time to post, with the words ready to copy and the full-size files saved for you
 - Saved captions, and different words for each app
+- A photo tray: drag any picture straight onto the phone
+- A floating phone that stays on top, follows your changes and can be clicked through
+- Copies of your pictures in `Pictures/Facade`, and in your Nexus cloud if you turn it on
 - A clip editor: trim, split and join videos, add words, a song and a look, then make an MP4 in every shape you need
 - The phone in its own window on top of everything, for copying your profile into the real app
 - Everything kept as real files on your computer, with seven daily backups

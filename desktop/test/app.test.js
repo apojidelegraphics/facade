@@ -75,6 +75,16 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const two = await made(); ok('a video can be edited again, with its sound', two.includes('avc1') && two.includes(process.platform === 'linux' ? 'Opus' : 'mp4a') && (await C('c.outs[0].d')) === 4); await w.click('[data-ck="opost:0"]'); ok('and goes straight into a planned post', (await w.inputValue('[id^=f-plan-][id$=-title]')) === 'second' && (await P('p.plan.at(-1).media[0].v.length')) > 4); await w.click('[data-pl=del]');
   }
 
+  /* the photo tray, picture copies and the floating phone */
+  {
+    await ev(() => { const K = FacadeApp.kit; K.edit(() => { K.P().own.ig.avatar = null; }); FacadeApp.state().app = 'ig'; K.all(); }); await nav('home'); const t = await w.locator('#trayg .pic').nth(0).boundingBox(), v = await w.locator('#cv').boundingBox(), z = v.width / 1179; await w.mouse.move(t.x + 20, t.y + 20); await w.mouse.down(); await w.mouse.move(t.x + 60, t.y + 40, { steps: 4 }); await w.mouse.move(v.x + 177 * z, v.y + 540 * z, { steps: 8 }); await wait(80); await w.mouse.up(); await wait(200);
+    ok('dragging from the tray sets the profile picture', await ev(() => { const p = FacadeApp.state().sets[0]; return p.own.ig.avatar?.id === p.photos[0].id; }));
+    const pd = path.join(dir, 'Pictures'), list = () => fs.existsSync(pd) ? fs.readdirSync(pd).filter(n => /\.(jpe?g|png|webp)$/i.test(n)) : []; for (let i = 0; i < 40 && list().length < pics.length; i++) await wait(250); ok('copies of the pictures are in Pictures', list().length >= pics.length);
+    const [fl] = await Promise.all([app.waitForEvent('window'), w.click('[data-float]')]); await fl.waitForFunction(() => document.getElementById('fapp')?.options.length === 7); await wait(400);
+    ok('the floating phone can only look', (await fl.evaluate(() => typeof window.facadeNative)) === 'undefined'); await ev(() => { const K = FacadeApp.kit; K.edit(() => { K.P().own.ig.name = 'changed live'; }); });
+    await fl.waitForFunction(() => FacadeApp.state().sets[0].own.ig.name === 'changed live'); ok('the floating phone follows changes', true); await fl.close(); await ev(() => { const K = FacadeApp.kit; K.edit(() => { K.P().own.ig.name = 'indigo'; }); });
+  }
+
   /* reminders through the real app */
   await ev(() => { const K = FacadeApp.kit; K.edit(() => { const o = K.P().plan[0], t = new Date(Date.now() - 6e4), p = n => String(n).padStart(2, '0'); o.at = `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}`; }); }); await wait(900);
   ok('a due post sends a notification', (await app.evaluate(() => (global.notes || []).map(n => n.body).join())).includes('driving around')); await nav('home'); await app.evaluate(() => global.lastClick()); await wait(400); ok('clicking it opens that post', /driving around/.test(await w.inputValue('#f-plan-0-text')));
