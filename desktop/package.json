@@ -1,0 +1,44 @@
+{
+  "name": "facade-desktop",
+  "productName": "Facade",
+  "version": "1.0.0",
+  "description": "Facade for desktop: a profile manager and a social media planner. Made by Apoji Delegraphics and Studios.",
+  "author": "Apoji Delegraphics",
+  "private": true,
+  "homepage": "https://apojidelegraphics.github.io/facade/",
+  "repository": { "type": "git", "url": "https://github.com/apojidelegraphics/facade.git" },
+  "main": "main.js",
+  "scripts": {
+    "web": "node scripts/build-web.js",
+    "start": "npm run web && electron .",
+    "test": "npm run web && node test/app.test.js",
+    "dist": "npm run web && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "^1.55.0"
+  },
+  "build": {
+    "appId": "com.apojidelegraphics.facade",
+    "productName": "Facade",
+    "copyright": "© 2026 Apoji Group",
+    "files": ["main.js", "preload.js", "lib/**", "web/**", "assets/icon.png", "assets/tray*.png"],
+    "mac": {
+      "category": "public.app-category.social-networking",
+      "icon": "assets/icon.png",
+      "target": ["dmg", "zip"],
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "Facade-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": { "title": "Facade ${version}" },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "artifactName": "Facade-Setup-${version}.${ext}"
+    },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

@@ -1,0 +1,162 @@
+// Facade for desktop. Shows the same app as the website from files inside this app, saves to real files, and reminds you to post.
+const { app, BrowserWindow, Menu, Tray, Notification, ipcMain, protocol, net, shell, dialog, clipboard, nativeImage, safeStorage, session, powerMonitor } = require('electron');
+const fs = require('fs'), fsp = fs.promises, path = require('path');
+const { Files } = require('./lib/files'), { Reminders } = require('./lib/reminders');
+const MAC = process.platform === 'darwin', ORIGIN = 'facade://app', HOME = ORIGIN + '/app/index.html', SITE = 'https://apojidelegraphics.github.io/facade/', REPO = 'apojidelegraphics/facade';
+const TEST = !app.isPackaged && process.env.FACADE_TEST_DIR;
+if (TEST) app.setPath('userData', TEST);
+protocol.registerSchemesAsPrivileged([{ scheme: 'facade', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+let win, tray, files, rem, quitting = false, prefs = {}, tellTray = false;
+
+/* ---------- settings ---------- */
+const prefFile = () => path.join(app.getPath('userData'), 'settings.json');
+const savePrefs = () => { try { fs.writeFileSync(prefFile(), JSON.stringify(prefs)); } catch {} };
+const loadPrefs = () => { prefs = { stay: true, login: false }; try { Object.assign(prefs, JSON.parse(fs.readFileSync(prefFile(), 'utf8'))); } catch {} };
+function setPref(k, v) {
+  if (k !== 'stay' && k !== 'login') return prefs; prefs[k] = !!v;
+  if (k === 'login' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: prefs.login, args: ['--hidden'] });
+  savePrefs(); menus(); return prefs;
+}
+
+/* ---------- serving the app's own files ---------- */
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', txt: 'text/plain', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm' };
+const SB = 'https://yzbnxpkuhlxsuwzbjifx.supabase.co';
+const CSP = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: ${SB}; media-src 'self' blob:; connect-src 'self' data: blob: ${SB} ${SB.replace('https', 'wss')}; base-uri 'none'; form-action 'none'; frame-src 'none'`;
+const typeOf = f => TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
+async function serve(req) {
+  const u = new URL(req.url), p = decodeURIComponent(u.pathname);
+  const m = /^\/media\/(v[a-z0-9]{4,40})$/.exec(p);
+  if (m) {
+    const f = files.find('videos', m[1]); if (!f) return new Response('', { status: 404 });
+    const size = (await fsp.stat(f)).size, r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') || ''), a = r ? +r[1] : 0, b = r && r[2] ? Math.min(+r[2], size - 1) : size - 1;
+    if (a >= size) return new Response('', { status: 416, headers: { 'content-range': `bytes */${size}` } });
+    const { Readable } = require('stream');
+    return new Response(Readable.toWeb(fs.createReadStream(f, { start: a, end: b })), { status: r ? 206 : 200, headers: { 'content-type': typeOf(f), 'content-length': String(b - a + 1), 'accept-ranges': 'bytes', ...(r ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}) } });
+  }
+  const root = path.join(__dirname, 'web'), f = path.normalize(path.join(root, p));
+  if (u.host !== 'app' || !f.startsWith(root + path.sep)) return new Response('', { status: 403 });
+  try { return new Response(await fsp.readFile(f), { headers: { 'content-type': typeOf(f), 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } }); } catch { return new Response('', { status: 404 }); }
+}
+
+/* ---------- window ---------- */
+const OPEN = /^https:\/\/((www\.)?(instagram|tiktok|facebook|youtube)\.com|x\.com|web\.snapchat\.com|apojidelegraphics\.github\.io|github\.com\/apojidelegraphics)(\/|$)/;
+const openUrl = u => { if (OPEN.test(String(u))) shell.openExternal(u); };
+function makeWindow(show = true) {
+  let b = {}; try { b = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'window.json'), 'utf8')); const { screen } = require('electron'), d = screen.getDisplayMatching(b).workArea; if (b.x > d.x + d.width - 80 || b.y > d.y + d.height - 80 || b.x + b.width < d.x + 80 || b.y < d.y - 20) b = { width: b.width, height: b.height }; } catch {}
+  win = new BrowserWindow({ width: 1480, height: 940, ...b, minWidth: 1040, minHeight: 640, show: false, title: 'Facade', backgroundColor: '#7787a6', icon: path.join(__dirname, 'assets/icon.png'), webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true } });
+  if (b.max) win.maximize();
+  win.once('ready-to-show', () => { if (show) win.show(); });
+  win.webContents.setWindowOpenHandler(({ url }) => { openUrl(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(HOME)) { e.preventDefault(); openUrl(url); } });
+  win.webContents.on('context-menu', (_e, p) => { if (!p.isEditable && !p.selectionText) return; const m = p.dictionarySuggestions.slice(0, 4).map(w => ({ label: w, click: () => win.webContents.replaceMisspelling(w) })); if (m.length) m.push({ type: 'separator' }); Menu.buildFromTemplate([...m, ...(p.isEditable ? [{ role: 'cut' }] : []), { role: 'copy' }, ...(p.isEditable ? [{ role: 'paste' }, { role: 'selectAll' }] : [])]).popup({ window: win }); });
+  let ok = false;
+  win.on('close', async e => {
+    if (ok) return; e.preventDefault();
+    try { fs.writeFileSync(path.join(app.getPath('userData'), 'window.json'), JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })); } catch {}
+    await flush();
+    if (!quitting && prefs.stay && rem.waiting()) { win.hide(); if (!MAC && !tellTray) { tellTray = true; note('Facade is still running', 'So your post reminders work. Quit it from the icon near the clock.'); } return; }
+    ok = true; if (win && !win.isDestroyed()) win.close(); if (quitting || !MAC) app.quit();
+  });
+  win.on('closed', () => { win = null; });
+  win.loadURL(HOME);
+}
+async function flush() { if (!win || win.isDestroyed()) return; try { await Promise.race([win.webContents.executeJavaScript('window.FacadeApp&&FacadeApp.kit.flush().then(()=>1)'), new Promise(r => setTimeout(r, 4000))]); } catch {} await files.idle(); }
+function front() { if (!win) makeWindow(); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }
+let pageUp = false, waiting = [];
+function send(...a) { front(); if (pageUp) win.webContents.send(...a); else waiting.push(a); }
+
+/* ---------- reminders ---------- */
+const when = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const notes = new Set();
+function note(title, body, click) { if (TEST) { (global.notes ||= []).push({ title, body }); if (click) global.lastClick = click; return; } if (!Notification.isSupported()) return; const n = new Notification({ title, body, icon: MAC ? undefined : path.join(__dirname, 'assets/icon.png') }); notes.add(n); n.on('click', () => { notes.delete(n); (click || front)(); }); n.on('close', () => notes.delete(n)); n.show(); }
+function fire(r, many) {
+  if (many) return note(`${many.length} posts were due`, 'Open Facade to see them.', () => send('do', 'cal'));
+  const late = Date.now() - r.post > 5 * 6e4, soon = r.post - Date.now() > 6e4;
+  note(late ? `This was due at ${when(r.post)}` : soon ? `Coming up at ${when(r.post)}` : 'Time to post', [r.title, r.apps].filter(Boolean).join('\n'), () => send('item', r.id));
+}
+
+/* ---------- menus ---------- */
+function menus() {
+  const cmd = (label, k, accelerator) => ({ label, accelerator, click: () => send('do', k) });
+  const own = [{ label: 'Keep running for reminders', type: 'checkbox', checked: prefs.stay, click: i => setPref('stay', i.checked) }, { label: 'Open when I sign in to this computer', type: 'checkbox', checked: prefs.login, click: i => setPref('login', i.checked) }];
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(MAC ? [{ label: 'Facade', submenu: [{ role: 'about' }, { label: 'Check for updates…', click: () => updates(true) }, { type: 'separator' }, ...own, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
+    { label: 'File', submenu: [cmd('New planned post', 'newplan', 'CmdOrCtrl+N'), cmd('New profile', 'new', 'CmdOrCtrl+Shift+N'), { type: 'separator' }, cmd('Save picture…', 'save', 'CmdOrCtrl+S'), cmd('Copy picture', 'copypic', 'CmdOrCtrl+Shift+C'), cmd('Save every app’s picture…', 'every', 'CmdOrCtrl+Shift+S'), cmd('Compare', 'cmp', 'CmdOrCtrl+Shift+D'), { type: 'separator' }, cmd('Save backup file…', 'backup'), { label: 'Go back to a daily backup…', click: restore }, { label: MAC ? 'Show my files in Finder' : 'Show my files', click: () => shell.openPath(files.dir) }, { type: 'separator' }, MAC ? { role: 'close' } : { role: 'quit' }] },
+    { label: 'Edit', submenu: [cmd('Undo', 'undo', 'CmdOrCtrl+Z'), cmd('Redo', 'redo', 'CmdOrCtrl+Shift+Z'), { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'View', submenu: [cmd('Profile', 'profile', 'CmdOrCtrl+1'), cmd('Calendar', 'cal', 'CmdOrCtrl+2'), cmd('Drafts', 'board', 'CmdOrCtrl+3'), cmd('Captions', 'snips', 'CmdOrCtrl+4'), { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
+    ...(MAC ? [{ role: 'windowMenu' }] : [{ label: 'Settings', submenu: own }]),
+    { label: 'Help', submenu: [{ label: 'Facade website', click: () => openUrl(SITE) }, ...(MAC ? [] : [{ label: 'Check for updates…', click: () => updates(true) }, { label: `Facade ${app.getVersion()}`, enabled: false }])] }]));
+  if (tray) { const n = rem.next(); tray.setContextMenu(Menu.buildFromTemplate([{ label: n.length ? 'Coming up' : 'Nothing planned', enabled: false }, ...n.map(r => ({ label: `${new Date(r.post).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}  ${r.title.slice(0, 40)}`, click: () => send('item', r.id) })), { type: 'separator' }, { label: 'New planned post', click: () => send('do', 'newplan') }, { label: 'Open Facade', click: front }, { type: 'separator' }, { label: 'Quit Facade', click: () => app.quit() }])); }
+}
+async function restore() {
+  const r = await dialog.showOpenDialog(win, { title: 'Go back to a daily backup', message: 'Pick the day to go back to', defaultPath: files.at('backups'), filters: [{ name: 'Facade backup', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled) return;
+  const q = await dialog.showMessageBox(win, { type: 'question', message: `Go back to ${path.basename(r.filePaths[0], '.json')}?`, detail: 'Every profile and plan returns to how it was then. What you have now is saved in the same folder first.', buttons: ['Go back', 'Cancel'], defaultId: 1, cancelId: 1 }); if (q.response) return;
+  try { await flush(); await files.restore(r.filePaths[0]); pageUp = false; win.webContents.reload(); } catch { dialog.showMessageBox(win, { type: 'error', message: 'That file isn’t a Facade daily backup.' }); }
+}
+
+/* ---------- updates: looks for a newer release and opens its page ---------- */
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+async function updates(asked) {
+  if (TEST) return; if (!asked && Date.now() - (prefs.checked || 0) < 864e5) return;
+  try {
+    const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers: { accept: 'application/vnd.github+json' } }); if (!r.ok) throw 0;
+    const l = (await r.json()).filter(x => !x.draft && !x.prerelease && /^desktop-v\d+\.\d+\.\d+$/.test(x.tag_name)).map(x => ({ v: x.tag_name.slice(9), url: x.html_url })).sort((a, b) => newer(a.v, b.v) ? -1 : 1)[0];
+    prefs.checked = Date.now(); savePrefs();
+    if (l && newer(l.v, app.getVersion())) { if (!asked && prefs.skip === l.v) return; const q = await dialog.showMessageBox(win, { message: `Facade ${l.v} is out`, detail: `You have ${app.getVersion()}. Your profiles stay when you install the new one.`, buttons: ['Open download page', 'Later'], defaultId: 0, cancelId: 1 }); if (q.response) { prefs.skip = l.v; savePrefs(); } else openUrl(l.url); }
+    else if (asked) dialog.showMessageBox(win, { message: 'You have the newest Facade', detail: `Version ${app.getVersion()}` });
+  } catch { if (asked) dialog.showMessageBox(win, { message: 'Couldn’t check for updates', detail: 'Check your connection and try again.' }); }
+}
+
+/* ---------- what the page can ask for ---------- */
+const safe = n => String(n).normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 80).trim() || 'facade';
+const spare = async (dir, name) => { const e = path.extname(name), b = path.basename(name, e); let f = path.join(dir, name); for (let i = 2; fs.existsSync(f); i++) f = path.join(dir, `${b} ${i}${e}`); return f; };
+const auth = () => path.join(app.getPath('userData'), 'signin.bin');
+let authMem = null;
+function readAuth() { if (authMem) return authMem; authMem = {}; try { if (safeStorage.isEncryptionAvailable()) authMem = JSON.parse(safeStorage.decryptString(fs.readFileSync(auth()))); } catch {} return authMem; }
+const API = {
+  info: () => ({ version: app.getVersion(), mac: MAC, prefs, recovered: files.recovered || null }),
+  up: () => { pageUp = true; for (const a of waiting.splice(0)) win.webContents.send(...a); },
+  kvGet: async k => k === 'state' ? files.getState() : k === 'sync' ? fsp.readFile(files.at('sync.json'), 'utf8').catch(() => null) : null,
+  kvPut: (k, v) => k === 'state' ? files.putState(String(v)) : k === 'sync' ? files.write('sync.json', String(v)) : null,
+  keys: () => files.keys(),
+  photo: k => files.getPhoto(k),
+  putPhoto: (k, b) => files.putPhoto(k, Buffer.from(b)),
+  remove: k => files.remove(k),
+  hasVideo: v => !!files.find('videos', v),
+  // a path only ever comes from preload, which reads it off a file the person picked or dropped
+  keepFile: (dir, k, p, name) => ['originals', 'videos'].includes(dir) ? files.copyIn(dir, k, typeof p === 'string' ? p : Buffer.from(p), name) : false,
+  convert: async p => { try { const i = await nativeImage.createThumbnailFromPath(p, { width: 1400, height: 1400 }); return i.isEmpty() ? null : i.toJPEG(90); } catch { return null; } },
+  save: async (name, b) => { const r = TEST ? { filePath: path.join(TEST, safe(name)) } : await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), safe(name)) }); if (r.canceled || !r.filePath) return false; await fsp.writeFile(r.filePath, Buffer.from(b)); return true; },
+  saveAll: async (folder, list) => { const d = await spare(TEST || app.getPath('downloads'), safe(folder)); await fsp.mkdir(d); for (const f of list) await fsp.writeFile(await spare(d, safe(f.name)), Buffer.from(f.data)); if (!TEST) shell.openPath(d); return list.length; },
+  saveMedia: async (folder, list, text) => { const d = await spare(TEST || app.getPath('downloads'), safe(folder)); await fsp.mkdir(d); let n = 0; for (const m of list.slice(0, 60)) { const f = files.best(m.id, m.v); if (f) await fsp.copyFile(f, path.join(d, `${String(++n).padStart(2, '0')}${path.extname(f)}`)); } if (text) await fsp.writeFile(path.join(d, 'captions.txt'), String(text)); if (!TEST) shell.openPath(d); return n; },
+  copyPic: b => clipboard.writeImage(nativeImage.createFromBuffer(Buffer.from(b))),
+  copyText: t => clipboard.writeText(String(t)),
+  authGet: k => readAuth()[k] ?? null,
+  authSet: (k, v) => { const a = readAuth(); if (v === null) delete a[k]; else a[String(k)] = String(v); if (!safeStorage.isEncryptionAvailable()) return false; fs.writeFileSync(auth(), safeStorage.encryptString(JSON.stringify(a))); return true; },
+  reminders: l => { rem.set(l); rem.check(); menus(); },
+  pref: (k, v) => setPref(k, v),
+  open: u => openUrl(u),
+  showFiles: () => shell.openPath(files.dir),
+  textUndo: redo => redo ? win.webContents.redo() : win.webContents.undo(),
+};
+
+/* ---------- start ---------- */
+if (!TEST && !app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => front());
+  app.on('before-quit', () => { quitting = true; });
+  app.on('activate', () => front());
+  app.on('window-all-closed', () => { if (!MAC) app.quit(); });
+  app.whenReady().then(async () => {
+    app.setAppUserModelId('com.apojidelegraphics.facade'); loadPrefs();
+    files = new Files(path.join(app.getPath('userData'), 'library')); files.sweep().catch(() => {});
+    rem = new Reminders(path.join(app.getPath('userData'), 'reminders.json'), fire);
+    protocol.handle('facade', serve);
+    const allow = p => p === 'clipboard-sanitized-write'; session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(allow(p))); session.defaultSession.setPermissionCheckHandler((_w, p) => allow(p));
+    for (const [k, f] of Object.entries(API)) ipcMain.handle('facade:' + k, (e, ...a) => { if (!e.senderFrame || new URL(e.senderFrame.url).protocol !== 'facade:') throw new Error('not allowed'); return f(...a); });
+    if (!TEST) { const t = nativeImage.createFromPath(path.join(__dirname, 'assets', MAC ? 'trayTemplate.png' : 'tray-color.png')); if (MAC) t.setTemplateImage(true); tray = new Tray(t); tray.setToolTip('Facade'); if (!MAC) tray.on('click', front); }
+    if (MAC) app.setAboutPanelOptions({ applicationName: 'Facade', applicationVersion: app.getVersion(), copyright: 'Made by Apoji Delegraphics and Studios' });
+    menus(); makeWindow(!process.argv.includes('--hidden') && !(MAC && app.getLoginItemSettings().wasOpenedAtLogin)); rem.start(); powerMonitor.on('resume', () => rem.check()); setTimeout(() => updates(false), 8000); setInterval(() => updates(false), 6 * 36e5);
+    global.facade = { files, rem, send, get win() { return win; } };
+  });
+}

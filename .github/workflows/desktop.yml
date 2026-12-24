@@ -1,0 +1,90 @@
+# Tests and builds the desktop app for Mac and Windows whenever it changes.
+# Pushing a tag like desktop-v1.0.0 also publishes the installers as a GitHub Release, which the app's update check reads.
+name: Desktop app
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'app/**', 'assets/**', '.github/workflows/desktop.yml']
+    tags: ['desktop-v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest,   name: mac-arm64,   builder: "--mac --arm64" }
+          - { os: macos-15-intel, name: mac-x64,     builder: "--mac --x64" }
+          - { os: windows-latest, name: windows-x64, builder: "--win nsis --x64" }
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'   # ad-hoc build, no Apple Developer ID
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: The tag has to match the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "${GITHUB_REF_NAME#desktop-v}" = "$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm test
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: npx electron-builder ${{ matrix.builder }} --publish never
+      - name: Build (Mac, ad-hoc signed before packaging)
+        if: runner.os == 'macOS'
+        run: |
+          npx electron-builder ${{ matrix.builder }} --dir --publish never
+          APP=$(ls -d dist/mac*/Facade.app | head -1)
+          xattr -cr "$APP"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP" && echo "signature ok"
+          npx electron-builder ${{ matrix.builder }} --prepackaged "$APP" --publish never
+      - run: ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/*.exe
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Facade ${{ github.ref_name }}
+          files: out/*
+          prerelease: ${{ contains(github.ref_name, '-beta') }}
+          body: |
+            The Facade desktop app: the profile manager from the website, plus a calendar, drafts, saved captions and post reminders.
+
+            | Computer | File |
+            |---|---|
+            | **Mac (Apple Silicon)** | `Facade-*-mac-arm64.dmg` |
+            | **Mac (Intel)** | `Facade-*-mac-x64.dmg` |
+            | **Windows** | `Facade-Setup-*.exe` |
+
+            **Mac:** open the DMG and drag Facade to Applications. The app isn't signed with a paid Apple account, so the first time run `xattr -cr /Applications/Facade.app` in Terminal, then open it.
+
+            **Windows:** if SmartScreen appears, choose More info, then Run anyway.

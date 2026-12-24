@@ -12,6 +12,17 @@
 
 ---
 
+## Desktop app
+
+The website is a profile manager. The [desktop app](https://github.com/apojidelegraphics/facade/releases) for Mac and Windows adds the social media manager:
+
+- A calendar and a drafts board, with the phone showing how your profile will look after your next posts
+- Reminders when it's time to post, with the words ready to copy and the full-size files saved for you
+- Saved captions, and different words for each app
+- Everything kept as real files on your computer, with seven daily backups
+
+Its code is in `desktop/`. It runs the same `app/` files as the website: `cd desktop && npm install && npm start`.
+
 ## Seven apps, one set of photos
 
 <img src="assets/readme/phones.webp" alt="The same profile previewed on Instagram, TikTok, Snapchat, Discord, X, YouTube and Facebook" width="100%">

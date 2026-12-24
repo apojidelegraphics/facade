@@ -1,10 +1,12 @@
 // Nexus sign-in and profile sync. Facade works fully without it.
 // Profiles sync to facade_profiles (owner-only). Photos stay on the device unless the person turns that off.
 (function(){
-const A=window.FacadeApp,lib=window.supabase;if(!A||!lib)return;
+const A=window.FacadeApp,lib=window.supabase,DESK=window.FacadeDesk||null,HERE=DESK?'app':'browser';if(!A||!lib)return;
+// links and emails always point at the website, also from the desktop app
+const SITE=DESK?'https://apojidelegraphics.github.io/facade/app/':location.origin+location.pathname;
 const URL_='https://yzbnxpkuhlxsuwzbjifx.supabase.co',KEY='sb_publishable_LY-EZORCvEQqW6AeQC5a8w_Z7wmeyjn';// publishable: safe in a web page, row-level security protects the data
 // same storage key as Nexus on the web, which shares this address, so one sign-in covers both
-const sb=lib.createClient(URL_,KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'nexus-try-auth'}});
+const sb=lib.createClient(URL_,KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'nexus-try-auth',...(DESK?{storage:DESK.auth}:{})}});
 const $=i=>document.getElementById(i),esc=A.esc,BK='facade-photos',SH='facade-shared';
 /* someone opened a view-only link: show it and touch nothing else in this browser */
 if(A.VIEW){const v=lib.createClient(URL_,KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:'facade-view'}}),b=$('vbar');
@@ -20,7 +22,7 @@ const canon=v=>Array.isArray(v)?'['+v.map(x=>canon(x??null)).join()+']':v&&typeo
 const hash=p=>{const{m,...r}=p,s=canon(r);let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return(a>>>0).toString(36)+(b>>>0).toString(36)+s.length.toString(36)};
 const seen=new Map(),mark=t=>{for(const p of A.state().sets){const h=hash(p);if(seen.get(p.id)!==h){if(t)p.m=Date.now();seen.set(p.id,h)}}};
 const plain=p=>JSON.parse(JSON.stringify(p).replace(/\\u0000/g,'').replace(/\\ud[89a-f][0-9a-f]{2}/gi,''));
-const isBlank=p=>[p,...Object.values(p.own)].every(o=>!o.name&&!o.user&&!o.bio&&!o.avatar&&!o.hl?.length)&&!p.photos.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length&&!Object.values(p.stories||{}).some(l=>l.length);
+const isBlank=p=>[p,...Object.values(p.own)].every(o=>!o.name&&!o.user&&!o.bio&&!o.avatar&&!o.hl?.length)&&!p.photos.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length&&!p.plan?.length&&!p.snips?.length&&!Object.values(p.stories||{}).some(l=>l.length);
 const active=()=>user&&M&&M.on&&M.user===user.id;
 
 /* ---------- sync ---------- */
@@ -70,7 +72,7 @@ async function photos(){const uid=user.id,R=refs();
 async function dropPhotos(){const{data,error}=await sb.storage.from(BK).list(user.id,{limit:1000});if(error)throw error;if(data.length){const q=await sb.storage.from(BK).remove(data.map(f=>`${user.id}/${f.name}`));if(q.error)throw q.error}M.up=[];saveM()}
 
 /* ---------- view-only links ---------- */
-const linkUrl=k=>location.origin+location.pathname+'#v='+k;
+const linkUrl=k=>SITE+'#v='+k;
 async function dropLink(k){const{data,error}=await sb.storage.from(SH).list(k,{limit:200});if(error)throw error;if(data.length){const q=await sb.storage.from(SH).remove(data.map(f=>`${k}/${f.name}`));if(q.error)throw q.error}const q=await sb.from('facade_links').delete().eq('id',k);if(q.error)throw q.error}
 async function links(){const{data,error}=await sb.from('facade_links').select('id,profile_id,title,apps,expires_at').order('created_at',{ascending:false});if(error)throw error;const now=Date.now(),old=data.filter(l=>Date.parse(l.expires_at)<now);for(const l of old)await dropLink(l.id).catch(()=>{});return data.filter(l=>!old.includes(l))}
 // only what a visitor could see goes into a link: chosen apps, no library, no archived posts, no unsaved stories, no clips
@@ -112,13 +114,13 @@ const say=t=>{const e=$('acE');if(e){e.textContent=t;e.hidden=!t}};
 const nice=e=>/invalid login/i.test(e.message)?'That email and password don’t match.':/not confirmed/i.test(e.message)?'Check your email and confirm your account first.':/registered/i.test(e.message)?'That email already has an account. Sign in instead.':/fetch|network|load failed/i.test(e.message)?'Couldn’t reach Nexus. Check your connection.':e.message;
 function panel(){
  if(!user){const up=mode==='up';A.open('Nexus account',`<form id="acF" class="ac"><p>${guest?'You’re using Nexus as a guest in this browser. Signing in here ends that guest session.':'Use the same email and password as Nexus ’28. Your profiles and posts will sync between your devices.'}</p><div class="row"><button type="button" data-ac="in" class="${up?'':'on'}" aria-pressed="${!up}">Sign in</button><button type="button" data-ac="up" class="${up?'on':''}" aria-pressed="${up}">Create account</button></div>${up?'<label class="f">Name (optional)<input id="acN" autocomplete="nickname" maxlength="40"></label>':''}<label class="f">Email<input id="acM" type="email" autocomplete="email" required></label><label class="f">Password<input id="acP" type="password" autocomplete="${up?'new':'current'}-password" minlength="${up?8:1}" required></label><p id="acE" class="err" role="alert" hidden></p><div class="row"><button class="go">${up?'Create account':'Sign in'}</button>${up?'':'<button type="button" data-ac="forgot">Forgot password</button>'}</div><p class="hint">${up?'This makes a Nexus account, so the <a href="https://apojidelegraphics.github.io/Nexus-28/terms/" target="_blank" rel="noopener">Nexus terms</a> apply. ':''}Photos stay on this device unless you change that after signing in.</p></form>`);return}
- if(M&&M.user!==user.id){A.open('Whose profiles are these?',`<div class="ac"><p>This browser has profiles that were synced with a different Nexus account.</p><div class="row"><button data-ac="adopt" class="go">Add them to ${esc(me.username||'my account')}</button><button data-ac="replace">Remove them and load mine</button></div><p class="hint">Removing only clears this browser. Anything already synced is still in the other account.</p></div>`);return}
+ if(M&&M.user!==user.id){A.open('Whose profiles are these?',`<div class="ac"><p>This ${HERE} has profiles that were synced with a different Nexus account.</p><div class="row"><button data-ac="adopt" class="go">Add them to ${esc(me.username||'my account')}</button><button data-ac="replace">Remove them and load mine</button></div><p class="hint">Removing only clears this ${HERE}. Anything already synced is still in the other account.</p></div>`);return}
  A.open('Nexus account',`<div class="ac"><p><b>${esc(me.nickname||me.username||'Signed in')}</b>${me.username?' @'+esc(me.username):''}<br><span class="hint">${esc(user.email||'')}</span></p><p id="acS" class="stl"></p>
  <label class="ck"><input type="checkbox" id="acOn"${M?.on?' checked':''}>Sync profiles on this device</label>
  <label class="ck"><input type="checkbox" id="acK"${M?.keep?' checked':''}>Keep photos on this device</label><p class="hint">${M?.keep?'Photos aren’t uploaded. Other devices show an empty spot until you add them there.':'Photos upload to a private folder only you can open, up to 200.'}</p>
- <p id="acE" class="err" role="alert" hidden></p><div class="row"><button data-ac="now" class="go">Sync now</button><button data-ac="out">Sign out</button><button data-ac="outrm">Sign out and clear this browser</button></div>
- <p class="hint">Signing out here also signs you out of Nexus in this browser. Your profiles stay unless you clear them.</p>
- <details><summary>Delete my synced data</summary><div class="row" style="margin-top:8px">${M?.up.length?'<button data-ac="delph">Delete uploaded photos</button>':''}<button data-ac="wipe">Delete everything Facade saved in my account</button></div><p class="hint">The profiles in this browser stay.</p></details></div>`);paint()}
+ <p id="acE" class="err" role="alert" hidden></p><div class="row"><button data-ac="now" class="go">Sync now</button><button data-ac="out">Sign out</button><button data-ac="outrm">Sign out and clear this ${HERE}</button></div>
+ <p class="hint">${DESK?'':'Signing out here also signs you out of Nexus in this browser. '}Your profiles stay unless you clear them.</p>
+ <details><summary>Delete my synced data</summary><div class="row" style="margin-top:8px">${M?.up.length?'<button data-ac="delph">Delete uploaded photos</button>':''}<button data-ac="wipe">Delete everything Facade saved in my account</button></div><p class="hint">The profiles in this ${HERE} stay.</p></details></div>`);paint()}
 function newPass(){A.open('Pick a new password','<form id="acR" class="ac"><label class="f">New password<input id="acP" type="password" autocomplete="new-password" minlength="8" required></label><p id="acE" class="err" role="alert" hidden></p><div class="row"><button class="go">Save password</button></div></form>')}
 function reset(u){M=fresh(u);A.change(s=>{s.splice(0,s.length,A.blank(1));return true});seen.clear();mark(false);saveM()}
 const CONF={};const sure=(b,t)=>{const k=b.dataset.ac;if(CONF[k]&&Date.now()-CONF[k]<5e3){CONF[k]=0;return true}CONF[k]=Date.now();b.textContent=t;return false};
@@ -128,11 +130,11 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-ac]');if(!b)return;const k=b.dataset.ac;
  if(k==='in'||k==='up'){mode=k;return panel()}
  try{
- if(k==='forgot'){const m=$('acM').value.trim();if(!m)return say('Type your email first.');const{error}=await sb.auth.resetPasswordForEmail(m,{redirectTo:location.origin+location.pathname});if(error)throw error;say('Check your email for a link to pick a new password.')}
+ if(k==='forgot'){const m=$('acM').value.trim();if(!m)return say('Type your email first.');const{error}=await sb.auth.resetPasswordForEmail(m,{redirectTo:SITE});if(error)throw error;say('Check your email for a link to pick a new password.')}
  if(k==='adopt'){const c=M;M=fresh(user.id);M.keep=c.keep;saveM();A.close();sync()}
  if(k==='replace'){reset(user.id);A.close();sync()}
  if(k==='now'){missed.clear();await sync();paint()}
- if(k==='out'||k==='outrm'){if(k==='outrm'){if(!sure(b,'Clear this browser?'))return;await sync();if(active()&&st!=='ok')return say('Couldn’t save your latest changes, so nothing was cleared. Try again when you’re online.')}const rm=k==='outrm';await sb.auth.signOut({scope:'local'});if(rm)reset(null);A.close();A.toast('Signed out')}
+ if(k==='out'||k==='outrm'){if(k==='outrm'){if(!sure(b,`Clear this ${HERE}?`))return;await sync();if(active()&&st!=='ok')return say('Couldn’t save your latest changes, so nothing was cleared. Try again when you’re online.')}const rm=k==='outrm';await sb.auth.signOut({scope:'local'});if(rm)reset(null);A.close();A.toast('Signed out')}
  if(k==='delph'){if(!sure(b,'Delete uploaded photos?'))return;M.keep=true;await dropPhotos();panel();A.toast('Uploaded photos deleted. This device still has its own.')}
  if(k==='wipe'){if(!sure(b,'Delete it all? This can’t be undone'))return;M.on=false;saveM();await dropPhotos();for(const l of await links())await dropLink(l.id);const{error}=await sb.from('facade_profiles').delete().eq('user_id',user.id);if(error)throw error;M.rev={};saveM();set('off');panel();A.toast('Deleted from your account. Syncing is off.')}
  }catch(x){say(nice(x))}});
@@ -140,7 +142,7 @@ document.addEventListener('change',e=>{if(!M)return;if(e.target.id==='acOn'){M.o
 document.addEventListener('submit',async e=>{if(e.target.id!=='acF'&&e.target.id!=='acR')return;e.preventDefault();const g=e.target.querySelector('.go');g.disabled=true;say('');
  try{if(e.target.id==='acR'){const{error}=await sb.auth.updateUser({password:$('acP').value,data:{must_change_password:false}});if(error)throw error;A.close();A.toast('New password saved');return}
   const email=$('acM').value.trim(),password=$('acP').value;
-  if(mode==='up'){const nickname=$('acN').value.trim();const{data,error}=await sb.auth.signUp({email,password,options:{data:{nickname},emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(!data.session){mode='in';panel();$('acM').value=email;say('Check your email to confirm your account, then sign in.')}}
+  if(mode==='up'){const nickname=$('acN').value.trim();const{data,error}=await sb.auth.signUp({email,password,options:{data:{nickname},emailRedirectTo:SITE}});if(error)throw error;if(!data.session){mode='in';panel();$('acM').value=email;say('Check your email to confirm your account, then sign in.')}}
   else{const{error}=await sb.auth.signInWithPassword({email,password});if(error)throw error}
  }catch(x){say(nice(x))}finally{g.disabled=false}});
 

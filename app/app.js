@@ -1,6 +1,8 @@
 // Facade app. Everything runs in the browser; profiles and photos are kept in IndexedDB.
 {
 const VIEW=/^#v=([a-z0-9]{20,40})$/.exec(location.hash)?.[1]||null;if(VIEW)document.documentElement.classList.add('view');
+// the desktop app loads this same file. DESK saves to real files, EXT adds its extra pages. Both are empty on the website
+const DESK=window.FacadeDesk||null;let EXT=null;
 const $=i=>document.getElementById(i), W=1179, SH=2556;
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>'&#'+m.charCodeAt()+';');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -25,17 +27,17 @@ const toast=m=>{$('toast').textContent=m;$('toast').classList.add('show');clearT
 
 /* ---------- images ---------- */
 const imgs=new Map(), urls=new Map();let idb=null;
-const openDB=()=>new Promise(r=>{try{const q=indexedDB.open('facade',1);q.onupgradeneeded=()=>{q.result.createObjectStore('img');q.result.createObjectStore('kv')};q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
-const tx=(s,m,f)=>new Promise((r,j)=>{if(!idb)return r(null);try{const t=idb.transaction(s,m),q=f(t.objectStore(s));t.oncomplete=()=>r(q.result);t.onerror=t.onabort=()=>j(t.error)}catch(e){j(e)}});
+const openDB=()=>DESK?Promise.resolve(DESK.db):new Promise(r=>{try{const q=indexedDB.open('facade',1);q.onupgradeneeded=()=>{q.result.createObjectStore('img');q.result.createObjectStore('kv')};q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const tx=(s,m,f)=>DESK?Promise.resolve(f(DESK.store(s))):new Promise((r,j)=>{if(!idb)return r(null);try{const t=idb.transaction(s,m),q=f(t.objectStore(s));t.oncomplete=()=>r(q.result);t.onerror=t.onabort=()=>j(t.error)}catch(e){j(e)}});
 const url=id=>{if(!id)return'';return urls.get(id)||''};
 const pic=id=>imgs.get(id)||null;
 const loadUrl=(id,u)=>new Promise(r=>{const i=new Image();i.onload=()=>{imgs.set(id,i);urls.set(id,u);r(true)};i.onerror=()=>r(false);i.src=u});
-async function addFile(f){
+async function addFile(f,o=f){
  const u=URL.createObjectURL(f),i=new Image();
- try{await new Promise((r,j)=>{i.onload=r;i.onerror=j;i.src=u});
+ try{try{await new Promise((r,j)=>{i.onload=r;i.onerror=j;i.src=u})}catch(e){const t=f===o&&await DESK?.convert(f);if(t)return addFile(t,o);throw e}
   const s=Math.min(1,1400/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,i.naturalWidth*s|0);c.height=Math.max(1,i.naturalHeight*s|0);
   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);
-  const id='u'+uid(),d=c.toDataURL('image/jpeg',.88);await loadUrl(id,d);tx('img','readwrite',o=>o.put(d,id)).catch(()=>toast('This browser is out of space, so that photo won’t be remembered.'));return id
+  const id='u'+uid(),d=c.toDataURL('image/jpeg',.88);await loadUrl(id,d);tx('img','readwrite',o=>o.put(d,id)).catch(()=>toast('This browser is out of space, so that photo won’t be remembered.'));DESK?.original(id,o);return id
  }catch{return null}finally{URL.revokeObjectURL(u)}}
 const slot=(id,x=50,y=50,z=1)=>({id,x,y,z});
 
@@ -52,7 +54,7 @@ const blank=n=>({v:2,stories:{ig:[],tt:[],fb:[]},id:uid(),label:'Profile '+n,col
  yt:{followers:'0',pron:'',link:'',banner:null},
  fb:{followers:'0',work:'',school:'',lives:'',from:'',rel:'',ring:'auto',banner:null},posts:{ig:[],tt:[],sc:[],yt:[],fb:[]},auto:true,paper:'stars'});
 const mk=(img,o={})=>({pid:uid(),img,text:'',likes:'',com:'',rep:'',views:'',date:'',snd:'',pin:false,hide:false,...o});
-const base=a=>a=='x'?'x.posts':'posts.'+a, list=a=>get(base(a)), plist=(p,a)=>(a=='x'?p.x.posts:p.posts[a]).filter(o=>!o.hide);
+const base=a=>a=='x'?'x.posts':'posts.'+a, list=a=>get(base(a)), plist=(p,a)=>{const L=(a=='x'?p.x.posts:p.posts[a]).filter(o=>!o.hide),X=EXT?.planned(p,a,sec);if(!X?.length)return L;const i=L.findIndex(o=>!o.pin);L.splice(i<0?L.length:i,0,...X);return L};
 /* profiles saved by the first version: drop its placeholder art and untouched presets */
 const OLD=['velvet.fang','marigold.saint','nightfern.cam','wisteria.void'];
 function clean(j){const hex=(v,d)=>/^#[0-9a-f]{6}$/i.test(v)?v:d;for(const p of j.sets){p.photos??=[];p.hl??=[];p.own??={};p._old=!p.posts}const bad=q=>q&&typeof q=='object'&&String(q.id).startsWith('s-');
@@ -62,7 +64,7 @@ function clean(j){const hex=(v,d)=>/^#[0-9a-f]{6}$/i.test(v)?v:d;for(const p of 
  for(const p of j.sets){p.color=hex(p.color,HUE);p.sc.color=hex(p.sc.color,'#1e1f24');p.dc.color=hex(p.dc.color,'#2b2d34');p.dc.color2=hex(p.dc.color2,'#16171b');p.dc.nameColor=hex(p.dc.nameColor,'#ffffff')}
  j.sets=j.sets.filter(p=>!p._old||!OLD.includes(p.user)||JSON.stringify(p).includes('"id":"u'));if(!j.sets.length)j.sets=[blank(1)];for(const p of j.sets)delete p._old;
  // before 1.2 apps shared these, so give each app its own copy of what it was showing
- for(const p of j.sets){p.theme??='dark';p.view??='me';p.time??='11:00';for(const a of APPK){const o=p.own[a]||={};if(p.v!==2){const was=o.on?o:{};p.own[a]={...solo(p),...Object.fromEntries(['name','user','bio','avatar'].filter(k=>k in was).map(k=>[k,was[k]]))}}else{for(const k of SOLO)if(o[k]===undefined)o[k]=structuredClone(k in p?p[k]:null);if(!Array.isArray(o.hl))o.hl=[];o.on=o.on!==false}p.v=2}if(!p.stories&&p.own.dc.theme=='light')p.own.dc.theme='ash';const sid=/^\w{1,40}$/;p.stories=Object.assign({ig:[],tt:[],fb:[]},p.stories);for(const a of HLA)p.stories[a]=p.stories[a].filter(s=>s&&sid.test(s.sid));for(const o of[p,...Object.values(p.own)])for(const h of o.hl)h.s=(Array.isArray(h.s)?h.s:[]).filter(q=>sid.test(q));for(const k of['btn','ban','nameColor2'])p.dc[k]=hex(p.dc[k],k=='btn'?'#5562ea':k=='ban'?'#5b6070':'#ffffff')}
+ for(const p of j.sets){p.theme??='dark';p.view??='me';p.time??='11:00';for(const a of APPK){const o=p.own[a]||={};if(p.v!==2){const was=o.on?o:{};p.own[a]={...solo(p),...Object.fromEntries(['name','user','bio','avatar'].filter(k=>k in was).map(k=>[k,was[k]]))}}else{for(const k of SOLO)if(o[k]===undefined)o[k]=structuredClone(k in p?p[k]:null);if(!Array.isArray(o.hl))o.hl=[];o.on=o.on!==false}p.v=2}if(!p.stories&&p.own.dc.theme=='light')p.own.dc.theme='ash';const sid=/^\w{1,40}$/;p.stories=Object.assign({ig:[],tt:[],fb:[]},p.stories);for(const a of HLA)p.stories[a]=p.stories[a].filter(s=>s&&sid.test(s.sid));for(const o of[p,...Object.values(p.own)])for(const h of o.hl)h.s=(Array.isArray(h.s)?h.s:[]).filter(q=>sid.test(q));for(const k of['plan','snips'])if(p[k])p[k]=Array.isArray(p[k])?p[k].filter(o=>o&&sid.test(o.id)):[];for(const k of['btn','ban','nameColor2'])p.dc[k]=hex(p.dc[k],k=='btn'?'#5562ea':k=='ban'?'#5b6070':'#ffffff')}
  return j}
 let VIEWA=[],sv=null,ssel=null,pg=0,tryit=false,aim=null,live=null,sound=false;
 let S={sets:[blank(1)],cur:0,app:'ig'}, sec='home', psel=null, op=null, hits=[], fut=[], sel=-1, hist=[], last=0, lastField='name', timer=0;
@@ -98,7 +100,7 @@ home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',play:'M4 5h16v14H4zM10 9l5 3-5 3z',tri:'M7 4
 useradd:'M14 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7M7.5 20c0-7 13-7 13 0zM5 7v6M2 10h6',share:'M13 5l8 7-8 7v-4c-6 0-8 2-10 5 0-7 4-11 10-11z',pencil:'M4 20l1-5L16 4l4 4L9 19z',
 gear:'M12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2M12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14',
 heart:'M12 20C2 13 3 5 8 5c2 0 3.300 1 4 2.500C12.700 6 14 5 16 5c5 0 6 8-4 15z',save:'M6 3h12v18l-6-5-6 5z',chat:'M12 4c11 0 11 14 0 14-1 0-2 0-3-.4L5 21v-5C1 12 4 4 12 4z',bell:'M5 17h14c-3-3 0-12-7-12S8 14 5 17zM10 20h4',up:'M12 15V3M7 8l5-5 5 5M4 14v7h16v-7',
-stack:'M8 8h12v12H8zM16 8V4H4v12h4',like:'M7 11v9H4v-9zM7 11l4-8c2 0 3 1 2.500 4L13 9h6c2 0 2 2 1.500 4l-1.500 5c-.5 1.500-1 2-3 2H7',bag:'M5 8h14l1 12H4zM9 8c0-5 6-5 6 0',brief:'M4 8h16v11H4zM9 8V5h6v3',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',globe:'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',chart:'M4 4h16v16H4zM8.500 16v-4M12 16V8.500M15.500 16v-2.500',list:'M3 6h18M3 12h18M3 18h9M17 15l5 3-5 3z',people:'M12 9a2.800 2.800 0 1 1 0 5.600 2.800 2.800 0 0 1 0-5.600M6.500 21c0-6 11-6 11 0M7.600 10.500A2.600 2.600 0 1 1 9 6M16.400 10.500A2.600 2.600 0 1 0 15 6M1.500 17c0-2.500 1.500-4 4-4M22.500 17c0-2.500-1.500-4-4-4',camera:'M3 8h4l2-3h6l2 3h4v11H3zM12 9.500a3.800 3.800 0 1 1 0 7.600 3.800 3.800 0 0 1 0-7.600',dots:'M5 12h.01M12 12h.01M19 12h.01',image:'M4 4h16v16H4zM4 16l5-5 8 8M15 7.500a1.500 1.500 0 1 1 0 3 1.500 1.500 0 0 1 0-3',cols:'M5 5v5M12 5v5M19 5v5M5 14v5M12 14v5M19 14v5',person:'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8M4 21c0-9 16-9 16 0z',
+stack:'M8 8h12v12H8zM16 8V4H4v12h4',like:'M7 11v9H4v-9zM7 11l4-8c2 0 3 1 2.500 4L13 9h6c2 0 2 2 1.500 4l-1.500 5c-.5 1.500-1 2-3 2H7',bag:'M5 8h14l1 12H4zM9 8c0-5 6-5 6 0',brief:'M4 8h16v11H4zM9 8V5h6v3',cap:'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',globe:'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',chart:'M4 4h16v16H4zM8.500 16v-4M12 16V8.500M15.500 16v-2.500',list:'M3 6h18M3 12h18M3 18h9M17 15l5 3-5 3z',people:'M12 9a2.800 2.800 0 1 1 0 5.600 2.800 2.800 0 0 1 0-5.600M6.500 21c0-6 11-6 11 0M7.600 10.500A2.600 2.600 0 1 1 9 6M16.400 10.500A2.600 2.600 0 1 0 15 6M1.500 17c0-2.500 1.500-4 4-4M22.500 17c0-2.500-1.500-4-4-4',cal:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',board:'M4 4h4v16H4zM10 4h4v11h-4zM16 4h4v7h-4z',quote:'M5 6h14v10h-8l-4 4v-4H5z',camera:'M3 8h4l2-3h6l2 3h4v11H3zM12 9.500a3.800 3.800 0 1 1 0 7.600 3.800 3.800 0 0 1 0-7.600',dots:'M5 12h.01M12 12h.01M19 12h.01',image:'M4 4h16v16H4zM4 16l5-5 8 8M15 7.500a1.500 1.500 0 1 1 0 3 1.500 1.500 0 0 1 0-3',cols:'M5 5v5M12 5v5M19 5v5M5 14v5M12 14v5M19 14v5',person:'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8M4 21c0-9 16-9 16 0z',
 cal:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',note:'M5 4h14v16H5zM8 9h8M8 13h5',drop:'M12 3c8 9 7 18 0 18S4 12 12 3zM9 15c.5 1.500 1.500 2 3 2',star:'M12 3l2.500 6.500L21 12l-6.500 2.500L12 21l-2.500-6.500L3 12l6.500-2.500z',shop:'M4 10l1-6h14l1 6zM5 10v10h14V10M10 20v-6h4v6',pin:'M9 3h6l-1 7 4 4H6l4-4zM12 14v7',place:'M12 21C5 13 5 3 12 3s7 10 0 18zM12 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4',music:'M9 18V5l10-2v13M6.500 15.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5M16.500 13.500a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5',smile:'M4 4h16v10l-6 6H4zM14 20v-6h6M9 9v1M15 9v1'};
 function IC(n,x,y,s,col,lw=2,fill){c.save();c.translate(x-s/2,y-s/2);c.scale(s/24,s/24);const p=new Path2D(I[n]);c.lineWidth=n=='dots'?4:lw;c.lineCap=c.lineJoin='round';c.strokeStyle=col;if(fill||n=='person'){c.fillStyle=col;c.fill(p)}c.stroke(p);c.restore()}
 function emptyArt(x,y){c.save();c.translate(x,y);c.lineJoin='round';const card=(dx,dy,a,bg,f)=>{c.save();c.translate(dx,dy);c.rotate(a);RR(-92,-112,184,224,16,'#f5f7f9','#0c1014',5);RR(-76,-96,152,150,8,bg,'#0c1014',4);f();c.restore()};
@@ -310,7 +312,7 @@ function form(){
  for(const k of['undo','undo2'])$(k).disabled=!hist.length;for(const k of['redo','redo2'])$(k).disabled=!fut.length;
  $('sets').innerHTML=S.sets.map((s,i)=>`<option value="${i}"${i==S.cur?' selected':''}>${esc(s.label||'Untitled')}</option>`).join('')+'<option value="new">+ New profile</option>';
  $('apps').innerHTML=Object.entries(APPS).map(([k,n])=>`<button data-app="${k}" class="${k==a?'on':''}" aria-pressed="${k==a}">${n}</button>`).join('');
- $('nav').innerHTML=[['home','Home','home'],['profile','Profile','person'],...(isHl?[['hl','Stories','star']]:[]),...(POSTS[a]?[['posts',a=='sc'?'Stories':a=='tt'||a=='yt'?'Videos':'Posts','image']]:[]),['style','Style','drop']].map(([k,n,i])=>`<button data-sec="${k}" class="${k==sec?'on':''}" aria-pressed="${k==sec}">${svg(i)}<span>${n}</span></button>`).join('')+railBox();
+ $('nav').innerHTML=[['home','Home','home'],['profile','Profile','person'],...(isHl?[['hl','Stories','star']]:[]),...(POSTS[a]?[['posts',a=='sc'?'Stories':a=='tt'||a=='yt'?'Videos':'Posts','image']]:[]),['style','Style','drop'],...(EXT?EXT.nav:[])].map(([k,n,i])=>`<button data-sec="${k}" class="${k==sec?'on':''}" aria-pressed="${k==sec}">${svg(i)}<span>${n}</span></button>`).join('')+railBox();
  $('quick').innerHTML=`<button data-act="save">Save</button><button data-act="tryit" class="${tryit?'on':''}" aria-pressed="${tryit}">${tryit?'Edit':'Try it'}</button>${showing()?.v?`<button data-act="sound">${sound?'Mute':'Sound'}</button>`:''}<button data-act="cmp">Compare</button>${a=='sc'?'':`<button data-act="theme">${z.theme!='light'?'Light':'Dark'}</button>`}<button data-act="view">${z.view=='me'?'As visitor':'As you'}</button>`;
  const b=ownB(),fxr=fxRow();
  const cell=(s,i,g,on,x='')=>`<button class="pic${on?' sel':''}" data-i="${i}" data-grid="${g}" aria-label="${g=='lib'?'Photo':'Post'} ${i+1}${x?', '+x:''}" aria-pressed="${!!on}">${th(s)||'<span class="none">No photo</span>'}${vb(s)}${x?`<b>${x}</b>`:''}</button>`;
@@ -347,7 +349,7 @@ function form(){
  <div class="row"><button data-act="match">Match colors to photos</button><button data-act="new">New profile</button><button data-act="dup">Duplicate</button><button data-act="delset"${S.sets.length<2?' disabled':''}>Delete profile</button></div>
  <h3 class="sub">Nexus account</h3><div class="row"><button data-acct><span>Sign in</span></button></div><h3 class="sub">Share</h3><p class="hint">Make a view-only link a friend can open and tap through.</p><div class="row"><button data-act="link">Share a link</button></div><h3 class="sub">Backup</h3><p class="hint">A backup file holds your profiles and photos, but not videos. Use it to move them without an account.</p><div class="row"><button data-act="backup">Save backup</button><label class="up alt">Open backup<input type="file" id="f-restore" accept=".json,application/json" aria-label="Open backup"></label></div></section>`};
  if(VIEW){$('nav').innerHTML=$('quick').innerHTML='';$('apps').querySelectorAll('button').forEach(b=>b.hidden=!VIEWA.includes(b.dataset.app)||VIEWA.length<2);return}
- $('form').innerHTML=R[sec]();cropAll();const br=$('form').querySelector('.bar');if(br)br.dataset.l=br.textContent.trim()[0];$('stx').textContent=window.facadeStatus?.()||(idb?'SAVED ON THIS DEVICE':'NOT SAVED: PRIVATE BROWSING');window.facadeAudio?.();
+ $('form').innerHTML=(R[sec]||EXT.pages[sec])();cropAll();const br=$('form').querySelector('.bar');if(br)br.dataset.l=br.textContent.trim()[0];$('stx').textContent=window.facadeStatus?.()||(DESK?'SAVED ON THIS COMPUTER':idb?'SAVED ON THIS DEVICE':'NOT SAVED: PRIVATE BROWSING');window.facadeAudio?.();
  if(ak){const t=document.querySelector(`[${ak.name}="${CSS.escape(ak.value)}"]`);t?.focus({preventScroll:true})}}
 const names=l=>l.map(k=>APPS[k]).join(', ').replace(/, ([^,]*)$/,' and $1');
 const copyTo=(a,off)=>`<select class="btn" data-copy aria-label="Copy to another app"${off?' disabled':''}><option value="">Copy to…</option>${Object.keys(POSTS).filter(k=>k!=a).map(k=>`<option value="${k}">${APPS[k]}</option>`).join('')}</select>`;
@@ -385,7 +387,7 @@ const useSel=still=>cp(P().photos[sel],still);
 const ACT={save:()=>savePic(),cmp:()=>compare(),
  theme:()=>edit(()=>{const z=mine();z.theme=z.theme=='light'?'dark':'light'}),view:()=>edit(()=>{const z=mine();z.view=z.view=='me'?'them':'me'}),
  new:()=>edit(()=>{S.sets.push(blank(S.sets.length+1));S.cur=S.sets.length-1;fresh();sec='home'}),
- dup:()=>{edit(()=>{const n=structuredClone(P());n.id=uid();n.label+=' copy';S.sets.splice(S.cur+1,0,n);S.cur++;fresh()});toast('Copied. You’re editing the copy.')},
+ dup:()=>{edit(()=>{const n=structuredClone(P());n.id=uid();n.label+=' copy';delete n.plan;S.sets.splice(S.cur+1,0,n);S.cur++;fresh()});toast('Copied. You’re editing the copy.')},
  delset:()=>{edit(()=>{S.sets.splice(S.cur,1);S.cur=Math.max(0,S.cur-1);fresh()});toast('Profile deleted. Undo brings it back.')},
  delph:()=>edit(()=>{P().photos.splice(sel,1);sel=-1}),clearph:()=>{edit(()=>{P().photos=[];sel=-1});toast('Photos cleared. Posts keep their pictures.')},
  toav:()=>{edit(()=>put(ownB()+'avatar',useSel(true)));toast('Profile picture set')},toban:()=>{edit(()=>{P()[S.app].banner=useSel(true)});toast('Banner set')},tohl:()=>{edit(()=>{const s=mkS(useSel(),{live:false});P().stories[S.app].push(s);mine().hl.push({label:'new',img:useSel(true),s:[s.sid]})});toast('Highlight added')},
@@ -409,7 +411,7 @@ const spot=k=>setTimeout(()=>{const h=hits.find(q=>q[4]==k||(k=='hl'&&/hl/.test(
 const show=el=>{if(!el)return;el.scrollIntoView({block:'start',behavior:'auto'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')};
 /* tap the phone, land on the right field */
 function jump(k){const i=k.indexOf(':'),t=i<0?k:k.slice(0,i),v=k.slice(i+1);
- if(t=='pg'){const n=media(cur(P(),S.app)).length;pg=cl(pg+ +v,0,n-1);form();return draw()}if(t=='sv')return svGo(+v);if(t=='back')return closeOpen();
+ if(t=='post'&&v.startsWith('pl-'))return EXT.open(v.slice(3));if(t=='pg'){const n=media(cur(P(),S.app)).length;pg=cl(pg+ +v,0,n-1);form();return draw()}if(t=='sv')return svGo(+v);if(t=='back')return closeOpen();
  if(tryit||VIEW){if(op||sv)return;if(t=='slot'&&/avatar/.test(v)&&liveS(P(),S.app).length)return watch('live');if(t=='hl')return hlS(P(),mine().hl[+v]).length?watch(+v):0;if(t=='post'){op=v;pg=0;$('view').scrollTop=0;form();draw()}return}
  many=null;lastField=t=='hl'?ownB()+`hl.${v}.label`:'name';
  if(t=='newhl'){sec='hl';document.body.classList.add('open');return ACT['hl+']()}
@@ -422,7 +424,7 @@ $('view').addEventListener('click',e=>{const r=$('cv').getBoundingClientRect(),k
 document.addEventListener('click',e=>{{const u=e.target.closest('summary[data-cropsum]');if(u)cropOpen=u.parentElement.open?null:u.dataset.cropsum}
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.act)ACT[d.act]();else if(d.go)jump(d.go);
- else if(d.sec){const o=document.body.classList;if(sec==d.sec&&o.contains('open'))o.remove('open');else{o.add('open');if(sec!=d.sec){sec=d.sec;many=null;lastField=sec=='hl'?ownB()+'hl.0.label':'name';$('edit').scrollTop=0}if(innerWidth<720)sec=='hl'?spot('hl'):sec=='profile'&&($('view').scrollTop=0)}form()}
+ else if(d.sec){const o=document.body.classList;if(sec==d.sec&&o.contains('open'))o.remove('open');else{o.add('open');if(sec!=d.sec){sec=d.sec;many=null;lastField=sec=='hl'?ownB()+'hl.0.label':'name';$('edit').scrollTop=0}if(innerWidth<720)sec=='hl'?spot('hl'):sec=='profile'&&($('view').scrollTop=0)}form();if(EXT)draw()}
  else if(d.app){S.app=d.app;psel=op=many=sv=ssel=null;pg=0;lastField='name';$('view').scrollTop=0;all()}
  else if(d.i!=null&&d.grid){if(noClick)return;const i=+d.i;if(d.grid=='lib'){sel=sel==i?-1:i;form();return}if(d.grid=='story'){const s=P().stories[S.app][i];ssel=ssel==s.sid?null:s.sid;lastField=`stories.${S.app}.${i}.text`;form();if(ssel)$('sed').scrollIntoView({block:'nearest'});return}const o=list(S.app)[i];if(many){many.has(o.pid)?many.delete(o.pid):many.add(o.pid);form();return}psel=psel==o.pid?null:o.pid;pg=0;if(op){op=psel;draw()}lastField=`${base(S.app)}.${i}.text`;form();if(psel){$('ped').scrollIntoView({block:'nearest'});spot('post:'+psel)}}
  else if(d.bulk){const L=list(S.app),h=L.filter(o=>many.has(o.pid));if(d.bulk=='all'){many=new Set(many.size==L.length?[]:L.map(o=>o.pid));return form()}
@@ -455,13 +457,13 @@ const media=o=>[o.img,...(o.more||[])].filter(Boolean);
 const LIMIT={ig:20,tt:35,sc:20,x:4,yt:1,fb:20};
 async function addMedia(f){if(!isVid(f)){const k=await addFile(f);return k&&slot(k)}
  const u=URL.createObjectURL(f),e=document.createElement('video');e.muted=true;e.playsInline=true;e.preload='auto';const wait=n=>new Promise((r,j)=>{const t=setTimeout(j,15000);e.addEventListener(n,()=>{clearTimeout(t);r()},{once:true});e.onerror=j});
- try{const l=wait('loadeddata');e.src=u;e.load();await l;if(e.duration>90||f.size>150e6){toast('Videos can be up to 90 seconds and 150 MB.');return null}
+ try{const l=wait('loadeddata');e.src=u;e.load();await l;if(DESK?e.duration>900||f.size>4e9:e.duration>90||f.size>150e6){toast(DESK?'Videos can be up to 15 minutes and 4 GB.':'Videos can be up to 90 seconds and 150 MB.');return null}
   const s=wait('seeked');e.currentTime=Math.min(.15,e.duration/2||0);await s;
   const k=Math.min(1,1400/Math.max(e.videoWidth,e.videoHeight)),q=document.createElement('canvas');q.width=e.videoWidth*k|0;q.height=e.videoHeight*k|0;q.getContext('2d').drawImage(e,0,0,q.width,q.height);
-  const id='u'+uid(),d=q.toDataURL('image/jpeg',.88),v='v'+uid();await loadUrl(id,d);vids.set(v,u);tx('img','readwrite',o=>{o.put(d,id);return o.put(new Blob([f],{type:f.type||'video/mp4'}),v)}).catch(()=>toast('This browser is out of space, so that video won’t be remembered.'));
+  const id='u'+uid(),d=q.toDataURL('image/jpeg',.88),v='v'+uid();await loadUrl(id,d);vids.set(v,u);tx('img','readwrite',o=>{o.put(d,id);return DESK?DESK.video(v,f):o.put(new Blob([f],{type:f.type||'video/mp4'}),v)}).catch(()=>toast('This browser is out of space, so that video won’t be remembered.'));
   return{...slot(id),v,d:Math.round(e.duration)}
  }catch{URL.revokeObjectURL(u);return null}}
-const vidUrl=async v=>{if(vids.has(v))return vids.get(v);const b=await tx('img','readonly',o=>o.get(v)).catch(()=>null);if(!(b instanceof Blob))return null;const u=URL.createObjectURL(b);vids.set(v,u);return u};
+const vidUrl=async v=>{if(vids.has(v))return vids.get(v);if(DESK)return DESK.videoUrl(v);const b=await tx('img','readonly',o=>o.get(v)).catch(()=>null);if(!(b instanceof Blob))return null;const u=URL.createObjectURL(b);vids.set(v,u);return u};
 /* whatever is open on the phone: a post (op, page pg) or a story (sv) */
 let looping=false,lastF=0;
 const showing=()=>{if(sv){return svList()[sv.i]?.img}const o=cur(P(),S.app);if(!o)return null;const m=media(o);return m[Math.min(pg,m.length-1)]};
@@ -578,12 +580,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 
 /* export */
 let dl=null;window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{});
-const putFile=async(n,b,ok)=>{try{if(dl){await dl.save({filename:n,data:b});toast(ok)}else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}else toast('Saving files isn’t available here.')}catch{toast('Not saved.')}};
+const putFile=async(n,b,ok)=>{try{if(DESK){if(await DESK.save(n,b))toast(ok)}else if(dl){await dl.save({filename:n,data:b});toast(ok)}else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}else toast('Saving files isn’t available here.')}catch{toast('Not saved.')}};
 const savePic=()=>{let full=false;const go=()=>{const o=shot(P(),S.app,full,$('view').scrollTop*W/$('view').clientWidth);$('out').src=o.toDataURL('image/png');$('xs').className=full?'':'on';$('xf').className=full?'on':'';
   {const f=new File([''],'a.png',{type:'image/png'}),sh=$('xsh');sh.hidden=!(navigator.canShare&&navigator.canShare({files:[f]}));sh.onclick=()=>o.toBlob(b=>navigator.share({files:[new File([b],'facade-'+S.app+'.png',{type:'image/png'})]}).catch(()=>{}),'image/png')}
-  $('xd').onclick=()=>o.toBlob(async b=>{const n=`facade-${S.app}-${un(V(P(),S.app)('user')).replace(/[^\w-]+/g,'-')||'profile'}.png`;try{if(dl){await dl.save({filename:n,data:b});toast('Picture saved')}else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}else toast('Press and hold the picture to save it.')}catch{toast('Not saved. You can press and hold the picture instead.')}},'image/png')};
- open_('Save picture',`<div class="row"><button id="xs">One screen</button><button id="xf">Whole profile</button><button id="xd" class="go">Save file</button><button id="xsh" hidden>Share</button><button data-act="link">Share a link</button></div><p class="hint">On a phone, press and hold the picture to save it to your photos.</p><img id="out" alt="Your finished mockup">`);
- $('xs').onclick=()=>{full=false;go()};$('xf').onclick=()=>{full=true;go()};go()};
+  $('xd').onclick=()=>o.toBlob(async b=>{const n=`facade-${S.app}-${un(V(P(),S.app)('user')).replace(/[^\w-]+/g,'-')||'profile'}.png`;if(DESK)return putFile(n,b,'Picture saved');try{if(dl){await dl.save({filename:n,data:b});toast('Picture saved')}else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click()}else toast('Press and hold the picture to save it.')}catch{toast('Not saved. You can press and hold the picture instead.')}},'image/png')};
+ open_('Save picture',`<div class="row"><button id="xs">One screen</button><button id="xf">Whole profile</button><button id="xd" class="go">Save file</button><button id="xsh" hidden>Share</button>${DESK?'<button id="xc">Copy</button><button data-act="every">Save every app</button>':''}<button data-act="link">Share a link</button></div>${DESK?'':'<p class="hint">On a phone, press and hold the picture to save it to your photos.</p>'}<img id="out" alt="Your finished mockup">`);
+ if(DESK)$('xc').onclick=async()=>{await DESK.copyPic(shot(P(),S.app,full,$('view').scrollTop*W/$('view').clientWidth));toast('Picture copied')};$('xs').onclick=()=>{full=false;go()};$('xf').onclick=()=>{full=true;go()};go()};
 const compare=()=>{const go=m=>{const ko=op,ks=sv;op=sv=null;const L=m?Object.keys(APPS).map(a=>[P(),a,APPS[a]]):S.sets.map(s=>[s,S.app,s.label]);$('ca').className=m?'':'on';$('cb').className=m?'on':'';$('cl').innerHTML=L.map(([p,a,n])=>`<figure><img alt="${esc(n)} preview" src="${shot(p,a,false,0,.42).toDataURL('image/jpeg',.85)}"><figcaption>${esc(n)}</figcaption></figure>`).join('');op=ko;sv=ks};
  open_('Compare',`<div class="row"><button id="ca">All profiles</button><button id="cb">All apps</button></div><div class="cmp" id="cl"></div>`);$('ca').onclick=()=>go(0);$('cb').onclick=()=>go(1);go(0)};
 /* start */
@@ -595,7 +597,9 @@ new ResizeObserver(()=>top_()).observe($('phone'));
   for(const k of ks){if(keep.has(k)){if(k[0]=='v')continue;const u=await tx('img','readonly',o=>o.get(k));await loadUrl(k,u)}else tx('img','readwrite',o=>o.delete(k)).catch(()=>{})}
   form();draw();glit()}}}catch{}isReady()})();
 document.fonts?.ready.then(draw);
-window.FacadeApp={ready,VIEW,cp,media,cover,src,APPS,liveS,hlS,
+const flush=()=>{clearTimeout(timer);return tx('kv','readwrite',o=>o.put(JSON.stringify(S),'state'))};
+window.FacadeApp={ready,kit:{P,edit,save,form,draw,all,get,put,th,vb,cp,slot,mk,mkS,svg,F,CK,TB,fxRow,addMedia,pickMany,move,list,media,url,mine,LIMIT,POSTS,HLA,WORDY,APPK,APPS,shot,V,un,esc,uid,toast,open:open_,undo,redo:()=>swap(fut,hist),flush,ACT,
+  sec:v=>v===undefined?sec:(sec=v),field:v=>lastField=v,goto:i=>{S.cur=i;fresh()},ext:e=>{EXT=e;form();draw()}},VIEW,cp,media,cover,src,APPS,liveS,hlS,
  view:(set,apps,im)=>Promise.all(Object.entries(im).map(([k,u])=>new Promise(r=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{imgs.set(k,i);urls.set(k,u);r()};i.onerror=r;i.src=u}))).then(()=>{VIEWA=apps;S=clean({sets:[set],cur:0,app:apps[0]});S.cur=0;tryit=true;form();draw()}),
  esc,uid,toast,blank,clean,url,has:k=>!!url(k),state:()=>S,refresh:()=>form(),open:open_,close:()=>$('dlg').close(),
  kvGet:k=>tx('kv','readonly',o=>o.get(k)),kvPut:(k,v)=>tx('kv','readwrite',o=>o.put(v,k)),onSave:f=>onSave=f,
