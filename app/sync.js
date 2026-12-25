@@ -22,7 +22,7 @@ const canon=v=>Array.isArray(v)?'['+v.map(x=>canon(x??null)).join()+']':v&&typeo
 const hash=p=>{const{m,...r}=p,s=canon(r);let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return(a>>>0).toString(36)+(b>>>0).toString(36)+s.length.toString(36)};
 const seen=new Map(),mark=t=>{for(const p of A.state().sets){const h=hash(p);if(seen.get(p.id)!==h){if(t)p.m=Date.now();seen.set(p.id,h)}}};
 const plain=p=>JSON.parse(JSON.stringify(p).replace(/\\u0000/g,'').replace(/\\ud[89a-f][0-9a-f]{2}/gi,''));
-const isBlank=p=>[p,...Object.values(p.own)].every(o=>!o.name&&!o.user&&!o.bio&&!o.avatar&&!o.hl?.length)&&!p.photos.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length&&!p.plan?.length&&!p.snips?.length&&!p.clips?.length&&!Object.values(p.stories||{}).some(l=>l.length);
+const isBlank=p=>[p,...Object.values(p.own)].every(o=>!o.name&&!o.user&&!o.bio&&!o.avatar&&!o.hl?.length)&&!p.photos.length&&!Object.values(p.posts).some(l=>l.length)&&!p.x.posts.length&&!p.plan?.length&&!p.snips?.length&&!p.clips?.length&&!p.links?.list?.length&&!Object.values(p.stories||{}).some(l=>l.length);
 const active=()=>user&&M&&M.on&&M.user===user.id;
 
 /* ---------- sync ---------- */
@@ -108,6 +108,9 @@ const ago=()=>{const s=(Date.now()-lastOk)/1e3;return s<60?'JUST NOW':s<3600?Mat
 const line=()=>!user?null:!M||M.user!==user.id?'SYNC: WAITING FOR YOU':!M.on?'SYNC: OFF':st==='busy'?'SYNC: ON // SAVING':st==='offline'?'SYNC: ON // OFFLINE, WILL RETRY':st==='error'?'SYNC: ON // COULDN’T SAVE, WILL RETRY':'SYNC: ON'+(lastOk?' // SAVED '+ago():'');
 window.facadeStatus=line;
 function set(s){st=s;paint()}
+// public link pages. Only the functions in supabase/facade-v1.7.sql, nothing else can touch them
+{const rpc=async(f,a)=>{const{data,error}=await sb.rpc(f,a);if(error)throw error;return data},base=DESK?'https://apojidelegraphics.github.io/facade/u/':new URL('../u/',location.href.split(/[?#]/)[0]).href;
+window.FacadePages={user:()=>user?.id||null,url:n=>base+'?'+n,mine:()=>rpc('facade_page_mine'),save:(n,d)=>rpc('facade_page_save',{p_name:n,p_data:JSON.parse(JSON.stringify(d).replace(/\\u0000/g,''))}),drop:n=>rpc('facade_page_drop',{p_name:n})}}
 window.FacadeCloud={on:()=>!!active()&&!M.keep,note:()=>!user?'Sign in with Nexus to use this.':!active()?'Turn on syncing first.':M.keep?'Off. Your other devices show an empty spot for these pictures.':`${M.up.length} of 200 saved. Smaller copies, private to you. Videos stay on this computer.`,
  set:on=>{if(!user){mode='in';panel();return false}if(!active()){panel();return false}M.keep=!on;saveM();paint();if(on){A.toast('Saving your pictures to the cloud…');soon(200)}return true}};
 function paint(){const n=user?(me.username||me.nickname||'Account'):'Sign in';for(const b of document.querySelectorAll('[data-acct]')){b.querySelector('span').textContent=n;b.classList.toggle('in',!!user);b.title=user?'Nexus account':'Sign in with Nexus'}
@@ -157,7 +160,7 @@ async function enter(s){const u=s?.user||null;guest=!!u?.is_anonymous;const nu=u
  const{data}=await sb.from('profiles').select('nickname,username').eq('id',nu.id).maybeSingle().then(x=>x,()=>({}));me=data||{};if(!me.nickname)me.nickname=nu.user_metadata?.nickname||'';paint();
  if(nu.user_metadata?.must_change_password)newPass();else if(M.user!==nu.id)panel();else{if(typed){A.close();A.toast('Signed in. Your profiles will sync.')}sync()}}
 A.ready.then(async()=>{try{M=JSON.parse(await A.kvGet('sync'))}catch{}M=Object.assign(fresh(),M||{});mark(false);A.onSave(()=>{mark(true);soon()});
- sb.auth.onAuthStateChange((ev,s)=>setTimeout(()=>{enter(s);if(ev==='PASSWORD_RECOVERY')newPass()},0));
+ sb.auth.onAuthStateChange((ev,s)=>setTimeout(()=>{const was=user?.id;Promise.resolve(enter(s)).finally(()=>{if(was!==user?.id&&A.kit.sec()==='links')A.refresh()});if(ev==='PASSWORD_RECOVERY')newPass()},0));
  if(location.hash==='#account'){history.replaceState(null,'',location.pathname);const{data}=await sb.auth.getSession();if(data.session)await enter(data.session);panel()}
  setInterval(()=>{if(!document.hidden){paint();soon(0)}},60e3);addEventListener('online',()=>soon(300));document.addEventListener('visibilitychange',()=>soon(document.hidden?0:300))});
 paint();

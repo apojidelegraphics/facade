@@ -41,7 +41,7 @@ Every app gets its own name, picture, bio and highlights. Want them to match? Tu
 - **Themes:** Steel, Y2K, Blackout, Night Drive, Moss, Bone, Bubblegum, Aqua and Grape Soda
 - **Grid:** six ways to arrange it, with undo
 - **Versions:** save how a profile looks and go back to it later
-- **Link page:** one file with all your links, ready to host
+- **Link page:** all your links on one page with a background, effects, badges, a typing bio and music. Save it as a file, or put it online with a name
 
 ## What you can do
 

@@ -24,5 +24,5 @@ swap('<title>Facade app</title>', '<title>Facade</title>');
 swap('Profile manager</small>', 'Social media manager</small>');
 fs.writeFileSync(page, h);
 // the floating phone is the same page with only the preview
-fs.writeFileSync(path.join(out, 'app', 'float.html'), h.replace(/<script src="(sync|clips|clip-draw|clip-sound|extras|type|design|planner|desk|\.\.\/assets\/(vendor|sound|art))[^>]*><\/script>/g, '').replace('<script src="app.js', '<script src="float.js"></script><script src="app.js').replace('<title>Facade</title>', '<title>Facade phone</title>'));
+fs.writeFileSync(path.join(out, 'app', 'float.html'), h.replace(/<script src="(sync|clips|clip-draw|clip-sound|extras|type|linkpage|design|planner|desk|\.\.\/assets\/(vendor|sound|art))[^>]*><\/script>/g, '').replace('<script src="app.js', '<script src="float.js"></script><script src="app.js').replace('<title>Facade</title>', '<title>Facade phone</title>'));
 console.log('desktop/web ready, from website files', v);
