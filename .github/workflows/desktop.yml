@@ -112,6 +112,8 @@ jobs:
           body: |
             The Facade desktop app: the profile manager from the website, plus a calendar, drafts, saved captions, post reminders and a clip editor.
 
+            **[See what's new](https://apojidelegraphics.github.io/facade/updates/)**
+
             | Computer | File |
             |---|---|
             | **Mac (Apple Silicon)** | `Facade-*-mac-arm64.dmg` |
