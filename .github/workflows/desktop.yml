@@ -1,5 +1,6 @@
 # Tests and builds the desktop app for Mac and Windows whenever it changes.
-# Pushing a tag like desktop-v1.0.0 also publishes the installers as a GitHub Release, which the app's update check reads.
+# When a new version in desktop/package.json reaches main, the installers are published as a GitHub Release, which the app's
+# update check reads. A tag like desktop-v1.0.0 does the same. Changes to main without a new version only get tested.
 name: Desktop app
 on:
   push:
@@ -76,23 +77,40 @@ jobs:
             desktop/dist/*.exe
   publish:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    concurrency: publish
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+      - name: Is this version out already?
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="desktop-v$(node -p "require('./desktop/package.json').version")"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" >/dev/null 2>&1; then echo "$TAG is already released"; echo "new=false" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo "$TAG already has a tag, so its own run publishes it"; echo "new=false" >> "$GITHUB_OUTPUT"
+          else echo "$TAG is new"; echo "new=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/download-artifact@v4
+        if: steps.v.outputs.new == 'true'
         with:
           path: out
           merge-multiple: true
-      - run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - if: steps.v.outputs.new == 'true'
+        run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
+        if: steps.v.outputs.new == 'true'
         with:
-          name: Facade ${{ github.ref_name }}
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Facade ${{ steps.v.outputs.tag }}
           files: out/*
-          prerelease: ${{ contains(github.ref_name, '-beta') }}
+          prerelease: ${{ contains(steps.v.outputs.tag, '-beta') }}
           body: |
-            The Facade desktop app: the profile manager from the website, plus a calendar, drafts, saved captions and post reminders.
+            The Facade desktop app: the profile manager from the website, plus a calendar, drafts, saved captions, post reminders and a clip editor.
 
             | Computer | File |
             |---|---|
