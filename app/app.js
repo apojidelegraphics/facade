@@ -20,7 +20,7 @@ checker:sq.join(''),leopard:blob(30,28,0)+blob(88,20,70)+blob(130,62,150)+blob(6
 bubbles:bub(42,46,28)+bub(110,106,34)+bub(116,34,14)+bub(34,116,16)+bub(74,82,7)+bub(74,18,9),
 plaid:'<path d="M20 0h34v150h-34zM96 0h34v150h-34z" fill="#000" opacity=".17"/><path d="M0 20h150v34h-150zM0 96h150v34h-150z" fill="#000" opacity=".17"/><path d="M36 0h3v150h-3zM112 0h3v150h-3zM0 36h150v3h-150zM0 112h150v3h-150z" fill="#fff" opacity=".4"/>',
 space:Array.from({length:44},(_,i)=>`<circle cx="${(i*67+13)%150}" cy="${(i*41+i*i*7)%150}" r="${.6+i%4*.45}" ${W1} opacity="${.35+i%5*.13}"/>`).join('')+tw(46,52,13,.8)+tw(118,108,9,.8)+ch(112,34),plain:''}})();
-let pk='';const paper=()=>{const k=PAPER[P().paper]!=null?P().paper:'stars';if(k!=pk)$('arch').innerHTML=PAPER[pk=k]};
+let pk='';const paper=()=>{const w=TH().w||P().paper,k=PAPER[w]!=null?w:'stars';if(k!=pk)$('arch').innerHTML=PAPER[pk=k]};
 const APPS={ig:'Instagram',tt:'TikTok',sc:'Snapchat',dc:'Discord',x:'X',yt:'YouTube',fb:'Facebook'};
 const HLA=['ig','tt','fb'],WORDY=a=>a=='x'||a=='fb';
 const toast=m=>{$('toast').textContent=m;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),2600)};
@@ -72,7 +72,7 @@ const P=()=>S.sets[S.cur];
 const get=(p,o=P())=>p.split('.').reduce((a,k)=>a?.[k],o);
 const put=(p,v)=>{const k=p.split('.'),e=k.pop();let o=P();for(const q of k)o=o[q]??={};o[e]=v};
 function commit(force){const n=Date.now();if(force||n-last>900){fut=[];hist.push(JSON.stringify(S));if(hist.length>30)hist.shift();}last=n}
-let onSave=null;function save(){if(VIEW)return;onSave?.();clearTimeout(timer);timer=setTimeout(()=>tx('kv','readwrite',o=>o.put(JSON.stringify(S),'state')).catch(()=>{}),250)}
+let onSave=null;function save(){if(VIEW)return;onSave?.();clearTimeout(timer);timer=setTimeout(()=>{window.FacadeDesign?.saved();tx('kv','readwrite',o=>o.put(JSON.stringify(S),'state')).catch(()=>{})},250)}
 const src=(p,a)=>p.own[a]?.on?p.own[a]:p, mine=()=>src(P(),S.app);
 const V=(p,a)=>k=>src(p,a)[k]||(k=='name'?'Your name':k=='user'?'username':'');
 
@@ -94,7 +94,7 @@ const minis=new Map();function mini(i,id){const iw=i.naturalWidth||i.width,ih=i.
 function IMG(s,x,y,w,h,r=0,ph='#555'){if(y+h<CY0||y>CY1)return;c.save();c.beginPath();c.roundRect(x,y,w,h,r);c.clip();let i=s&&pic(s.id);if(live&&!live.none&&s?.v===live.v&&live.el.readyState>1&&w>500)i=live.el;else if(i&&w<=400&&(s.z||1)<=1.300)i=mini(i,s.id);if(!i){c.fillStyle=s?'#23304f':ph;c.fillRect(x,y,w,h);if(s&&w>200){IC('image',x+w/2,y+h/2-26,Math.min(90,w*.22),'#c3cee0',1.500);T('On your other',x+w/2,y+h/2+52,32,500,'#c3cee0','center',w-20);T('device',x+w/2,y+h/2+92,32,500,'#c3cee0','center',w-20)}}else{const iw=i.videoWidth||i.naturalWidth||i.width,ih=i.videoHeight||i.naturalHeight||i.height,k=Math.max(w/iw,h/ih)*(s.z||1);c.drawImage(i,x+(w-iw*k)*(s.x??50)/100,y+(h-ih*k)*(s.y??50)/100,iw*k,ih*k)}c.restore()}
 const AV=(s,x,y,r)=>{IMG(s,x-r,y-r,2*r,2*r,r,'#6d6d74');if(!s||!pic(s.id))IC('person',x,y,r*1.2,'#ddd')};
 const fade=(y0,y1,a,b)=>{const g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,a);g.addColorStop(1,b);c.fillStyle=g;c.fillRect(0,y0,W,y1-y0)};
-const I={plus:'M12 4v16M4 12h16',lock:'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',down:'M5 9l7 7 7-7',right:'M9 5l7 7-7 7',back:'M15 4l-8 8 8 8',menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M19 5L5 19',
+const I={text:'M4 20L10 4h2l6 16M6.500 14h9M17 8h5M19.500 5.500v5',plus:'M12 4v16M4 12h16',lock:'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',down:'M5 9l7 7 7-7',right:'M9 5l7 7-7 7',back:'M15 4l-8 8 8 8',menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M19 5L5 19',
 repost:'M4 12V9a3 3 0 0 1 3-3h11M15 3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H6M9 21l-3-3 3-3',tag:'M5 6h4l3-3 3 3h4v15H5zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5M7.5 20.5c.8-5 8.2-5 9 0',
 home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',play:'M4 5h16v14H4zM10 9l5 3-5 3z',tri:'M7 4l13 8-13 8z',send:'M3 5h18l-8 16-3-9zM10 12L21 5',search:'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13M15.5 15.5L21 21',
 useradd:'M14 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7M7.5 20c0-7 13-7 13 0zM5 7v6M2 10h6',share:'M13 5l8 7-8 7v-4c-6 0-8 2-10 5 0-7 4-11 10-11z',pencil:'M4 20l1-5L16 4l4 4L9 19z',
@@ -284,13 +284,17 @@ function shot(p,a,full,top=0,k=1){const o=document.createElement('canvas'),h=mea
 let raf=0;const draw=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{body($('cv'),P(),S.app);top_();paper();media_();const v=V(P(),S.app);$('cv').setAttribute('aria-label',`${APPS[S.app]} profile preview for ${v('user')}: ${v('bio')}`);wall()})};
 const top_=()=>{const g=$('over').getContext('2d');g.clearRect(0,0,W,SH);const y=$('view').scrollTop*W/$('view').clientWidth;overlay(g,P(),S.app,SH,y>40);if(aim){g.strokeStyle='#ff9a2e';g.lineWidth=14;g.fillStyle='#ff9a2e40';g.beginPath();g.roundRect(aim[0]+7,aim[1]-y+7,aim[2]-14,aim[3]-14,30);g.fill();g.stroke()}};
 $('view').addEventListener('scroll',()=>{top_();const v=scrolled(),h=+$('cv').dataset.h||SH,H=$('cv').height;if((v<y0+60&&y0>0)||(v+SH>y0+H-60&&y0+H<h))draw()});
-function wall(){const h=P().color,l=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).reduce((a,q,i)=>a+q*[.299,.587,.114][i],0);const r=document.documentElement.style;r.setProperty('--wall',h);r.setProperty('--on',l>150?'#111':'#fff');r.setProperty('--deep',mix(h,'#000000',l>150?.6:.38));r.setProperty('--tint',mix(h,'#ffffff',.87));r.setProperty('--line',mix(h,'#b4b8c6',.8));skin()}
+function wall(){const h=TH().f=='y2k'&&TH().c||P().color,l=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)).reduce((a,q,i)=>a+q*[.299,.587,.114][i],0);const r=document.documentElement.style;r.setProperty('--wall',h);r.setProperty('--on',l>150?'#111':'#fff');r.setProperty('--deep',mix(h,'#000000',l>150?.6:.38));r.setProperty('--tint',mix(h,'#ffffff',.87));r.setProperty('--line',mix(h,'#b4b8c6',.8));skin()}
 
 /* steel skin: one base color makes the whole palette */
-const steel=()=>S.skin!='y2k';
-function skin(){const R=document.documentElement;R.classList.toggle('steel',steel());const b=P().tint?mix(P().color,'#8a8f9c',.22):'#51628a',st=R.style;
+// f is the look it builds on, c its color, a and b its accent, w its wallpaper. Steel and Y2K use the profile's own color
+const THEMES={steel:{n:'Steel',f:'steel'},y2k:{n:'Y2K',f:'y2k'},blackout:{n:'Blackout',f:'steel',c:'#3a3d45',a:'#ff9a2e',b:'#ff7a1a'},night:{n:'Night Drive',f:'steel',c:'#4b3478',a:'#ff7ab8',b:'#ec4c9c'},moss:{n:'Moss',f:'steel',c:'#4c6247',a:'#c6e34a',b:'#9cc221'},bone:{n:'Bone',f:'steel',c:'#7d7265',a:'#ff8a5c',b:'#ee6a3a'},bubblegum:{n:'Bubblegum',f:'y2k',c:'#e0589b',w:'hearts'},aqua:{n:'Aqua',f:'y2k',c:'#0f8ea1',w:'bubbles'},grape:{n:'Grape Soda',f:'y2k',c:'#7a45d6',w:'space'}};
+const TH=()=>THEMES[S.skin]||THEMES.steel;
+const steel=()=>TH().f=='steel';
+function skin(){const R=document.documentElement;R.classList.toggle('steel',steel());const t=TH(),own=!t.c&&P().tint,b=t.f=='steel'&&t.c||(own?mix(P().color,'#8a8f9c',.22):'#51628a'),st=R.style;R.dataset.theme=THEMES[S.skin]?S.skin:'steel';
+ for(const[k,v]of[['--or',t.a],['--hot',t.a&&`linear-gradient(${mix(t.a,'#ffffff',.3)},${t.a} 48%,${t.b} 52%,${mix(t.b,t.a,.4)})`],['--barc',mix(b,'#05070d',.25)]])v?st.setProperty(k,v):st.removeProperty(k);
  for(const[k,v]of Object.entries({dk:mix(b,'#05070d',.66),deep:mix(b,'#05070d',.45),md:b,lt:mix(b,'#ffffff',.3),face:mix(b,'#ffffff',.25),pale:mix(b,'#ffffff',.8),line:mix(b,'#ffffff',.55)}))st.setProperty('--s-'+k,v);
- $('tint').style.background=P().tint?b:'none'}
+ $('tint').style.background=own||t.f=='steel'&&t.c?b:'none'}
 /* ---------- form ---------- */
 const id=p=>'f-'+p.replace(/\W/g,'-');
 const F=(l,p,o={})=>`<label class="f" for="${id(p)}">${l}${o.area?`<textarea id="${id(p)}" data-b="${p}" placeholder="${esc(o.ph||'')}">${esc(get(p))}</textarea>`:o.opts?`<select id="${id(p)}" data-b="${p}">${o.opts.map(([v,t])=>`<option value="${v}"${get(p)==v?' selected':''}>${t}</option>`).join('')}</select>`:`<input id="${id(p)}" data-b="${p}" type="${o.type||'text'}" value="${esc(get(p))}" placeholder="${esc(o.ph||'')}"${o.type?'':' autocomplete="off" autocapitalize="off"'}>`}</label>`;
@@ -321,11 +325,12 @@ function form(){
  for(const k of['undo','undo2'])$(k).disabled=!hist.length;for(const k of['redo','redo2'])$(k).disabled=!fut.length;
  $('sets').innerHTML=S.sets.map((s,i)=>`<option value="${i}"${i==S.cur?' selected':''}>${esc(s.label||'Untitled')}</option>`).join('')+'<option value="new">+ New profile</option>';
  $('apps').innerHTML=Object.entries(APPS).map(([k,n])=>`<button data-app="${k}" class="${k==a?'on':''}" aria-pressed="${k==a}">${n}</button>`).join('');
- $('nav').innerHTML=[['home','Home','home'],['profile','Profile','person'],...(isHl?[['hl','Stories','star']]:[]),...(POSTS[a]?[['posts',a=='sc'?'Stories':a=='tt'||a=='yt'?'Videos':'Posts','image']]:[]),['style','Style','drop'],...(EXT?EXT.nav:[])].map(([k,n,i])=>`<button data-sec="${k}" class="${k==sec?'on':''}" aria-pressed="${k==sec}">${svg(i)}<span>${n}</span></button>`).join('')+railBox();
+ $('nav').innerHTML=[['home','Home','home'],['profile','Profile','person'],...(isHl?[['hl','Stories','star']]:[]),...(POSTS[a]?[['posts',a=='sc'?'Stories':a=='tt'||a=='yt'?'Videos':'Posts','image']]:[]),['style','Style','drop'],['type','Fonts','text'],['links','Links','link'],['vers','Versions','stack'],...(EXT?EXT.nav:[])].map(([k,n,i])=>`<button data-sec="${k}" class="${k==sec?'on':''}" aria-pressed="${k==sec}">${svg(i)}<span>${n}</span></button>`).join('')+railBox();
  $('quick').innerHTML=`<button data-act="save">Save</button><button data-act="tryit" class="${tryit?'on':''}" aria-pressed="${tryit}">${tryit?'Edit':'Try it'}</button>${showing()?.v?`<button data-act="sound">${sound?'Mute':'Sound'}</button>`:''}<button data-act="cmp">Compare</button>${a=='sc'?'':`<button data-act="theme">${z.theme!='light'?'Light':'Dark'}</button>`}<button data-act="view">${z.view=='me'?'As visitor':'As you'}</button>`;
  const b=ownB(),fxr=fxRow();
  const cell=(s,i,g,on,x='')=>`<button class="pic${on?' sel':''}" data-i="${i}" data-grid="${g}" aria-label="${g=='lib'?'Photo':'Post'} ${i+1}${x?', '+x:''}" aria-pressed="${!!on}">${th(s)||'<span class="none">No photo</span>'}${vb(s)}${x?`<b>${x}</b>`:''}</button>`;
  const R={
+ type:()=>window.FacadeType?.page()||'',links:()=>window.FacadeDesign?.pages.links()||'',vers:()=>window.FacadeDesign?.pages.vers()||'',
  home:()=>`<section><h2 class="bar">Home</h2><div class="mq"><span>★ tap anything on the phone to edit it ★ drag a photo onto the phone to use it ★ one profile, seven apps ★ put up a good front ★</span></div>${meter()}
  <h3 class="sub">My photos and videos (${p.photos.length})</h3>
  ${p.photos.length?`<div class="pics"><label class="up add">${svg('plus')}<span>Add</span><input type="file" id="f-photos" accept="image/*,video/*" multiple data-up="photos" aria-label="Add photos"></label>${p.photos.map((s,i)=>cell(s,i,'lib',i==sel)).join('')}</div>`:`<label class="up drop">${svg('image')}<strong>Add your photos</strong><span>Or videos. Pick as many as you want</span><input type="file" id="f-photos" accept="image/*,video/*" multiple data-up="photos" aria-label="Add photos"></label>`}
@@ -352,13 +357,13 @@ function form(){
    ${mediaEd(o,q,a)}${F(a=='sc'||a=='yt'?'Title':WORDY(a)?'Text':'Caption',q+'.text',{area:1})}${fxr}${TB('Numbers',NUM[a].map(([l,k,x])=>[l,`${q}.${k}`,x]))}
    <div class="row">${a=='sc'?'':'<button data-act="nums">Make up numbers</button>'}<button data-act="ppin">${o.pin?'Unpin':'Pin to top'}</button><button data-act="phide">${o.hide?'Restore':'Archive'}</button></div>
    <div class="row"><button data-act="pearlier"${i?'':' disabled'}>Move earlier</button><button data-act="plater"${i<L.length-1?'':' disabled'}>Move later</button><button data-act="pdup">Duplicate</button>${copyTo(a)}<button data-act="pdel">Delete</button></div></div>`:''}</section>`},
- style:()=>`<section><h2 class="bar">Style</h2><h3 class="sub">Skin</h3><div class="row"><button data-skin="steel" class="${steel()?'on':''}" aria-pressed="${steel()}">Steel</button><button data-skin="y2k" class="${steel()?'':'on'}" aria-pressed="${!steel()}">Y2K</button><button data-audio>AUDIO: OFF</button></div>${steel()?CK('Tint the steel with my color','tint'):''}<h3 class="sub wp">Wallpaper</h3><div class="papers">${Object.keys(PAPER).map(k=>`<button data-paper="${k}" class="${(p.paper||'stars')==k?'sel':''}" aria-pressed="${(p.paper||'stars')==k}"><svg viewBox="0 0 150 150" aria-hidden="true">${PAPER[k]}</svg><span>${k}</span></button>`).join('')}</div>
+ style:()=>`<section><h2 class="bar">Style</h2><h3 class="sub">Theme</h3><div class="themes">${Object.entries(THEMES).map(([k,t])=>{const on=(THEMES[S.skin]?S.skin:'steel')==k,c=t.c||(t.f=='steel'?'#51628a':P().color),d=t.a||'#ff9a2e';return`<button data-skin="${k}" class="${on?'on sel':''}" aria-pressed="${on}"><i class="${t.f}" style="--c:${c};--d:${d}"><b></b><b></b><b></b></i><span>${t.n}</span></button>`}).join('')}</div><div class="row"><button data-audio>AUDIO: OFF</button></div>${S.skin==null||TH()==THEMES.steel?CK('Tint the steel with my color','tint'):''}<h3 class="sub wp">Wallpaper</h3><div class="papers">${Object.keys(PAPER).map(k=>`<button data-paper="${k}" class="${(TH().w||p.paper||'stars')==k?'sel':''}" aria-pressed="${(TH().w||p.paper||'stars')==k}"><svg viewBox="0 0 150 150" aria-hidden="true">${PAPER[k]}</svg><span>${k}</span></button>`).join('')}</div>
  ${TB('This profile',[['Label','label'],['Facade color','color',{type:'color'}],['Screen theme',b+'theme',{opts:a=='dc'?[['light','Light'],['ash','Ash'],['dark','Dark'],['onyx','Onyx']]:[['dark','Dark'],['light','Light']]}],['Seen by',b+'view',{opts:[['me','You'],['them','A visitor']]}],['Clock',b+'time']])}
  <label class="ck wp"><input type="checkbox" id="f-glit" ${S.noGlit?'':'checked'}>Sparkles</label>
  <div class="row"><button data-act="match">Match colors to photos</button><button data-act="new">New profile</button><button data-act="dup">Duplicate</button><button data-act="delset"${S.sets.length<2?' disabled':''}>Delete profile</button></div>
  <h3 class="sub">Nexus account</h3><div class="row"><button data-acct><span>Sign in</span></button></div><h3 class="sub">Share</h3><p class="hint">Make a view-only link a friend can open and tap through.</p><div class="row"><button data-act="link">Share a link</button></div><h3 class="sub">Backup</h3><p class="hint">A backup file holds your profiles and photos, but not videos. Use it to move them without an account.</p><div class="row"><button data-act="backup">Save backup</button><label class="up alt">Open backup<input type="file" id="f-restore" accept=".json,application/json" aria-label="Open backup"></label></div></section>`};
  if(VIEW){$('nav').innerHTML=$('quick').innerHTML='';$('apps').querySelectorAll('button').forEach(b=>b.hidden=!VIEWA.includes(b.dataset.app)||VIEWA.length<2);return}
- $('form').innerHTML=(R[sec]||EXT.pages[sec])();cropAll();const br=$('form').querySelector('.bar');if(br)br.dataset.l=br.textContent.trim()[0];$('stx').textContent=window.facadeStatus?.()||(DESK?'SAVED ON THIS COMPUTER':idb?'SAVED ON THIS DEVICE':'NOT SAVED: PRIVATE BROWSING');window.facadeAudio?.();EXT?.after?.(sec);
+ $('form').innerHTML=(R[sec]||EXT.pages[sec])();cropAll();const br=$('form').querySelector('.bar');if(br)br.dataset.l=br.textContent.trim()[0];$('stx').textContent=window.facadeStatus?.()||(DESK?'SAVED ON THIS COMPUTER':idb?'SAVED ON THIS DEVICE':'NOT SAVED: PRIVATE BROWSING');window.facadeAudio?.();if(sec=='type')window.FacadeType?.after();window.FacadeDesign?.after(sec);EXT?.after?.(sec);
  if(ak){const t=document.querySelector(`[${ak.name}="${CSS.escape(ak.value)}"]`);t?.focus({preventScroll:true})}}
 const names=l=>l.map(k=>APPS[k]).join(', ').replace(/, ([^,]*)$/,' and $1');
 const copyTo=(a,off)=>`<select class="btn" data-copy aria-label="Copy to another app"${off?' disabled':''}><option value="">Copy to…</option>${Object.keys(POSTS).filter(k=>k!=a).map(k=>`<option value="${k}">${APPS[k]}</option>`).join('')}</select>`;
@@ -368,7 +373,7 @@ const all=()=>{for(const a in POSTS){const L=list(a);for(const o of L)if(o.more)
 const edit=f=>{commit(true);f();all()};
 const curPost=()=>list(S.app).find(o=>o.pid==psel);
 function setField(e){const p=e.dataset.b;if(!p)return;commit();let v=e.type=='checkbox'?e.checked:e.type=='range'?+e.value:e.value;
- put(p,v);if(p=='tint'||p=='dc.custom'||/(^|\.)(theme|view)$|^stories.*live$/.test(p))return all();draw();save();if(p=='label')$('sets').options[S.cur].textContent=v||'Untitled';for(const k of['undo','undo2'])$(k).disabled=false;$('redo').disabled=$('redo2').disabled=true}
+ put(p,v);if(p=='color'&&TH().c&&!steel()){S.skin='y2k';document.querySelectorAll('.themes button').forEach(b=>{const y=b.dataset.skin=='y2k';b.classList.toggle('on',y);b.classList.toggle('sel',y);b.setAttribute('aria-pressed',y)})}if(p=='tint'||p=='dc.custom'||/(^|\.)(theme|view)$|^stories.*live$/.test(p))return all();draw();save();if(p=='label')$('sets').options[S.cur].textContent=v||'Untitled';for(const k of['undo','undo2'])$(k).disabled=false;$('redo').disabled=$('redo2').disabled=true}
 $('form').addEventListener('input',e=>{const t=e.target;if(t.id=='vibe'){vibe=t.value;mkIdeas();form();return}if(t.id=='f-glit'){S.noGlit=!t.checked;glit();save();return}setField(t)});
 $('form').addEventListener('focusin',e=>{const p=e.target.dataset?.b;if(p&&okFx(p)){lastField=p;if($('fxl'))$('fxl').textContent='Fancy text changes: '+fxName(p)}});
 // what you see never changes when you flip the switch, except to match apps that already share
@@ -445,7 +450,7 @@ document.addEventListener('click',e=>{{const u=e.target.closest('summary[data-cr
  else if(d.bulk){const L=list(S.app),h=L.filter(o=>many.has(o.pid));if(d.bulk=='all'){many=new Set(many.size==L.length?[]:L.map(o=>o.pid));return form()}
   if(d.bulk=='del'){edit(()=>{const k=many;put(base(S.app),L.filter(o=>!k.has(o.pid)));many=null;psel=op=null});toast(`${h.length} deleted. Undo brings them back.`)}else edit(()=>{const k=d.bulk,on=!h.every(o=>o[k]);h.forEach(o=>o[k]=on)})}
  else if(d.skin){S.skin=d.skin;all()}
- else if(d.paper)edit(()=>{P().paper=d.paper});
+ else if(d.paper)edit(()=>{if(TH().w)S.skin='y2k';P().paper=d.paper});
  else if(d.fx){let p=lastField;if(!okFx(p)||get(p)==null||sec=='profile'&&/posts|hl/.test(p))p='name';if(sec=='posts'&&curPost())p=`${base(S.app)}.${psi()}.text`;if(/^(name|bio)$/.test(p))p=ownB()+p;edit(()=>put(p,fancy(get(p),d.fx)))}
  else if(d.idea)edit(()=>put(ownB()+'user',d.idea));
  else if(d.hd!=null)edit(()=>mine().hl.splice(+d.hd,1));
@@ -608,12 +613,13 @@ let isReady;const ready=new Promise(r=>isReady=r);
 form();draw();glit();try{const n=(+localStorage.getItem('facade-hits')||0)+1;localStorage.setItem('facade-hits',n);$('led').textContent=String(n).padStart(6,'0')}catch{$('cnt').hidden=true}
 new ResizeObserver(()=>top_()).observe($('phone'));
 (async()=>{idb=await openDB();try{navigator.storage?.persist?.()}catch{}try{const s=VIEW?null:await tx('kv','readonly',o=>o.get('state'));if(s&&!hist.length){const j=JSON.parse(s);if(j.sets?.length){S=clean(j);S.cur=Math.min(S.cur,S.sets.length-1);
-  const keep=new Set((s.match(/"id":"u[^"]+"|"v":"v[^"]+"/g)||[]).map(q=>q.slice(q[1]=='i'?6:5,-1)));const ks=await tx('img','readonly',o=>o.getAllKeys())||[];
+  // an older version of a profile can still need a picture nothing else uses
+  const old=String(await tx('kv','readonly',o=>o.get('versions')).catch(()=>'')||'').replace(/\\"/g,'"');const keep=new Set(((s+old).match(/"id":"u[^"]+"|"v":"v[^"]+"/g)||[]).map(q=>q.slice(q[1]=='i'?6:5,-1)));const ks=await tx('img','readonly',o=>o.getAllKeys())||[];
   for(const k of ks){if(keep.has(k)){if(k[0]=='v')continue;const u=await tx('img','readonly',o=>o.get(k));await loadUrl(k,u)}else tx('img','readwrite',o=>o.delete(k)).catch(()=>{})}
   form();draw();glit()}}}catch{}isReady()})();
 document.fonts?.ready.then(draw);
 const flush=()=>{clearTimeout(timer);return tx('kv','readwrite',o=>o.put(JSON.stringify(S),'state'))};
-window.FacadeApp={ready,kit:{P,edit,save,form,draw,all,get,put,th,vb,cp,slot,mk,mkS,svg,F,CK,TB,fxRow,addMedia,intake,pickMany,back:()=>{if(op||sv)closeOpen()},hits:()=>hits,y0:()=>y0,op:()=>op,move,list,media,url,mine,LIMIT,POSTS,HLA,WORDY,APPK,APPS,shot,V,un,esc,uid,toast,open:open_,undo,redo:()=>swap(fut,hist),commit,flush,ACT,
+window.FacadeApp={ready,kit:{P,edit,save,form,draw,all,get,put,th,vb,cp,slot,mk,mkS,svg,F,CK,TB,fxRow,addMedia,intake,pickMany,back:()=>{if(op||sv)closeOpen()},hits:()=>hits,y0:()=>y0,op:()=>op,move,list,media,url,mine,LIMIT,POSTS,HLA,WORDY,APPK,APPS,shot,V,un,esc,uid,toast,open:open_,undo,redo:()=>swap(fut,hist),commit,flush,ACT,saveFile:(n,b,ok)=>putFile(n,b,ok),
   sec:v=>v===undefined?sec:(sec=v),field:v=>lastField=v,goto:i=>{S.cur=i;fresh()},ext:e=>{EXT=e;form();draw()}},VIEW,cp,media,cover,src,APPS,liveS,hlS,
  view:(set,apps,im,o={})=>Promise.all(Object.entries(im).filter(([k])=>!imgs.has(k)).map(([k,u])=>new Promise(r=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{imgs.set(k,i);urls.set(k,u);r()};i.onerror=r;i.src=u}))).then(()=>{VIEWA=apps;S=clean({sets:[set],cur:0,app:o.app||apps[0],skin:o.skin});S.cur=0;tryit=true;if(op&&!cur(P(),S.app))op=null;form();draw()}),
  esc,uid,toast,blank,clean,url,has:k=>!!url(k),state:()=>S,refresh:()=>form(),open:open_,close:()=>$('dlg').close(),

@@ -22,8 +22,9 @@ The website is a profile manager. The [desktop app](https://github.com/apojidele
 - A photo tray: drag any picture straight onto the phone
 - A floating phone that stays on top, follows your changes and can be clicked through
 - Copies of your pictures in `Pictures/Facade`, and in your Nexus cloud if you turn it on
-- A clip editor: trim, split and join videos, add words, a song and a look, then make an MP4 in every shape you need
-- The phone in its own window on top of everything, for copying your profile into the real app
+- A clip editor: layers, transitions, keyframes, color, effects, stickers, green screen, voiceover, beat snapping, eight templates, and an MP4 in every shape you need
+- Captions written for you from the talking in your clip. It runs on your computer, after one download
+- Hashtag sets for each app, and a folder that adds new photos by itself
 - Everything kept as real files on your computer, with seven daily backups
 
 Its code is in `desktop/`. It runs the same `app/` files as the website: `cd desktop && npm install && npm start`.
@@ -33,6 +34,14 @@ Its code is in `desktop/`. It runs the same `app/` files as the website: `cd des
 <img src="assets/readme/phones.webp" alt="The same profile previewed on Instagram, TikTok, Snapchat, Discord, X, YouTube and Facebook" width="100%">
 
 Every app gets its own name, picture, bio and highlights. Want them to match? Turn on sharing for the ones you pick.
+
+## Fonts, themes and the rest
+
+- **Fonts:** fancy text, symbols, combos and dot art from your photos, plus a maker for your own fonts
+- **Themes:** Steel, Y2K, Blackout, Night Drive, Moss, Bone, Bubblegum, Aqua and Grape Soda
+- **Grid:** six ways to arrange it, with undo
+- **Versions:** save how a profile looks and go back to it later
+- **Link page:** one file with all your links, ready to host
 
 ## What you can do
 

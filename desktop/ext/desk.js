@@ -15,13 +15,15 @@ const img = {
   delete: k => N.remove(k),
   getAllKeys: () => N.keys(),
 };
+const token = new WeakMap(); // files from the watched folder
 const D = window.FacadeDesk = {
+  token,
   db: true, native: N, saved: null,
   store: s => s === 'kv' ? kv : img,
-  original: async (id, f) => N.keepFile('originals', id, f, N.hasPath(f) ? null : new Uint8Array(await f.arrayBuffer())).catch(() => {}),
-  video: async (v, f) => N.keepFile('videos', v, f, N.hasPath(f) ? null : new Uint8Array(await f.arrayBuffer())),
+  original: async (id, f) => token.has(f) ? N.keepWatched('originals', id, token.get(f)) : N.keepFile('originals', id, f, N.hasPath(f) ? null : new Uint8Array(await f.arrayBuffer())).catch(() => {}),
+  video: async (v, f) => token.has(f) ? N.keepWatched('videos', v, token.get(f)) : N.keepFile('videos', v, f, N.hasPath(f) ? null : new Uint8Array(await f.arrayBuffer())),
   videoUrl: async v => await N.hasVideo(v) ? '/media/' + v : null,
-  convert: async f => { const b = await N.convert(f); return b ? new File([b], 'photo.jpg', { type: 'image/jpeg' }) : null; },
+  convert: async f => { const b = await (token.has(f) ? N.convertWatched(token.get(f)) : N.convert(f)); return b ? new File([b], 'photo.jpg', { type: 'image/jpeg' }) : null; },
   save: async (n, b) => N.save(n, new Uint8Array(await b.arrayBuffer())),
   copyPic: c => new Promise(r => c.toBlob(async b => { await N.copyPic(new Uint8Array(await b.arrayBuffer())); r(); }, 'image/png')),
   auth: { getItem: k => N.authGet(k), setItem: (k, v) => N.authSet(k, v), removeItem: k => N.authSet(k, null) },

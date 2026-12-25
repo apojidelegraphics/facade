@@ -1,12 +1,12 @@
 // Facade for desktop. Shows the same app as the website from files inside this app, saves to real files, and reminds you to post.
-const { app, BrowserWindow, Menu, Tray, Notification, ipcMain, protocol, net, shell, dialog, clipboard, nativeImage, safeStorage, session, powerMonitor } = require('electron');
+const { app, BrowserWindow, Menu, Tray, Notification, ipcMain, protocol, net, shell, dialog, clipboard, nativeImage, safeStorage, session, powerMonitor, systemPreferences } = require('electron');
 const fs = require('fs'), fsp = fs.promises, path = require('path');
-const { Files } = require('./lib/files'), { Reminders } = require('./lib/reminders');
+const { Files } = require('./lib/files'), { Reminders } = require('./lib/reminders'), { Speech } = require('./lib/speech'), { Watch } = require('./lib/watch');
 const MAC = process.platform === 'darwin', ORIGIN = 'facade://app', HOME = ORIGIN + '/app/index.html', SITE = 'https://apojidelegraphics.github.io/facade/', REPO = 'apojidelegraphics/facade';
 const TEST = !app.isPackaged && process.env.FACADE_TEST_DIR;
-if (TEST) app.setPath('userData', TEST);
+if (TEST) { app.setPath('userData', TEST); app.commandLine.appendSwitch('use-fake-device-for-media-stream'); app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); }
 protocol.registerSchemesAsPrivileged([{ scheme: 'facade', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
-let win, floatWin, tray, files, rem, quitting = false, prefs = {}, tellTray = false;
+let win, floatWin, tray, files, rem, speech, watch, quitting = false, prefs = {}, tellTray = false;
 
 /* ---------- settings ---------- */
 const prefFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -19,9 +19,9 @@ function setPref(k, v) {
 }
 
 /* ---------- serving the app's own files ---------- */
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', txt: 'text/plain', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mjs: 'text/javascript; charset=utf-8', jpeg: 'image/jpeg', gif: 'image/gif', avif: 'image/avif', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', woff2: 'font/woff2', txt: 'text/plain', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', json: 'application/json', onnx: 'application/octet-stream', jpeg: 'image/jpeg', gif: 'image/gif', avif: 'image/avif', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac' };
 const SB = 'https://yzbnxpkuhlxsuwzbjifx.supabase.co';
-const CSP = `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: ${SB}; media-src 'self' blob:; connect-src 'self' data: blob: ${SB} ${SB.replace('https', 'wss')}; base-uri 'none'; form-action 'none'; frame-src 'none'`;
+const CSP = `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: ${SB}; media-src 'self' blob:; connect-src 'self' data: blob: ${SB} ${SB.replace('https', 'wss')}; base-uri 'none'; form-action 'none'; frame-src 'none'`;
 const typeOf = f => TYPES[path.extname(f).slice(1).toLowerCase()] || 'application/octet-stream';
 async function serve(req) {
   const u = new URL(req.url), p = decodeURIComponent(u.pathname);
@@ -34,6 +34,8 @@ async function serve(req) {
     const { Readable } = require('stream');
     return new Response(Readable.toWeb(fs.createReadStream(f, { start: a, end: b })), { status: r ? 206 : 200, headers: { 'content-type': typeOf(f), 'content-length': String(b - a + 1), 'accept-ranges': 'bytes', ...(r ? { 'content-range': `bytes ${a}-${b}/${size}` } : {}) } });
   }
+  const md = /^\/models\/speech\/(.+)$/.exec(p); if (md) { const f = speech.file(md[1]); try { const n = (await fsp.stat(f)).size; return new Response(require('stream').Readable.toWeb(fs.createReadStream(f)), { headers: { 'content-type': typeOf(f), 'content-length': String(n) } }); } catch { return new Response('', { status: 404 }); } }
+  const wt = /^\/watched\/([0-9a-f]{18})$/.exec(p); if (wt) { const f = watch.path(wt[1]); try { const n = (await fsp.stat(f)).size; return new Response(require('stream').Readable.toWeb(fs.createReadStream(f)), { headers: { 'content-type': typeOf(f), 'content-length': String(n) } }); } catch { return new Response('', { status: 404 }); } }
   const root = path.join(__dirname, 'web'), f = path.normalize(path.join(root, p));
   if (u.host !== 'app' || !f.startsWith(root + path.sep)) return new Response('', { status: 403 });
   try { return new Response(await fsp.readFile(f), { headers: { 'content-type': typeOf(f), 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } }); } catch { return new Response('', { status: 404 }); }
@@ -85,7 +87,7 @@ function menus() {
     ...(MAC ? [{ label: 'Facade', submenu: [{ role: 'about' }, { label: 'Check for updates…', click: () => updates(true) }, { type: 'separator' }, ...own, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
     { label: 'File', submenu: [cmd('New planned post', 'newplan', 'CmdOrCtrl+N'), cmd('New clip', 'newclip', 'CmdOrCtrl+Alt+N'), cmd('New profile', 'new', 'CmdOrCtrl+Shift+N'), { type: 'separator' }, cmd('Save picture…', 'save', 'CmdOrCtrl+S'), cmd('Copy picture', 'copypic', 'CmdOrCtrl+Shift+C'), cmd('Save every app’s picture…', 'every', 'CmdOrCtrl+Shift+S'), cmd('Compare', 'cmp', 'CmdOrCtrl+Shift+D'), { type: 'separator' }, cmd('Save backup file…', 'backup'), { label: 'Go back to a daily backup…', click: restore }, { label: MAC ? 'Show my files in Finder' : 'Show my files', click: () => shell.openPath(files.dir) }, { type: 'separator' }, MAC ? { role: 'close' } : { role: 'quit' }] },
     { label: 'Edit', submenu: [cmd('Undo', 'undo', 'CmdOrCtrl+Z'), cmd('Redo', 'redo', 'CmdOrCtrl+Shift+Z'), { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'View', submenu: [cmd('Profile', 'profile', 'CmdOrCtrl+1'), cmd('Calendar', 'cal', 'CmdOrCtrl+2'), cmd('Drafts', 'board', 'CmdOrCtrl+3'), cmd('Captions', 'snips', 'CmdOrCtrl+4'), cmd('Clips', 'clips', 'CmdOrCtrl+5'), { type: 'separator' }, cmd('Float the phone on top', 'float', 'CmdOrCtrl+Shift+F'), { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
+    { label: 'View', submenu: [cmd('Profile', 'profile', 'CmdOrCtrl+1'), cmd('Calendar', 'cal', 'CmdOrCtrl+2'), cmd('Drafts', 'board', 'CmdOrCtrl+3'), cmd('Captions', 'snips', 'CmdOrCtrl+4'), cmd('Clips', 'clips', 'CmdOrCtrl+5'), cmd('Fonts', 'type', 'CmdOrCtrl+6'), { type: 'separator' }, cmd('Float the phone on top', 'float', 'CmdOrCtrl+Shift+F'), { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
     ...(MAC ? [{ role: 'windowMenu' }] : [{ label: 'Settings', submenu: own }]),
     { label: 'Help', submenu: [{ label: 'Facade website', click: () => openUrl(SITE) }, ...(MAC ? [] : [{ label: 'Check for updates…', click: () => updates(true) }, { label: `Facade ${app.getVersion()}`, enabled: false }])] }]));
   if (tray) { const n = rem.next(); tray.setContextMenu(Menu.buildFromTemplate([{ label: n.length ? 'Coming up' : 'Nothing planned', enabled: false }, ...n.map(r => ({ label: `${new Date(r.post).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}  ${r.title.slice(0, 40)}`, click: () => send('item', r.id) })), { type: 'separator' }, { label: 'New planned post', click: () => send('do', 'newplan') }, { label: 'Open Facade', click: front }, { type: 'separator' }, { label: 'Quit Facade', click: () => app.quit() }])); }
@@ -139,8 +141,8 @@ function readAuth() { if (authMem) return authMem; authMem = {}; try { if (safeS
 const API = {
   info: () => ({ version: app.getVersion(), mac: MAC, prefs, recovered: files.recovered || null }),
   up: () => { pageUp = true; for (const a of waiting.splice(0)) win.webContents.send(...a); },
-  kvGet: async k => k === 'state' ? files.getState() : k === 'sync' ? fsp.readFile(files.at('sync.json'), 'utf8').catch(() => null) : null,
-  kvPut: (k, v) => k === 'state' ? files.putState(String(v)).then(() => { floatWin?.webContents.send('changed'); }) : k === 'sync' ? files.write('sync.json', String(v)) : null,
+  kvGet: async k => k === 'state' ? files.getState() : ['sync', 'versions'].includes(k) ? fsp.readFile(files.at(k + '.json'), 'utf8').catch(() => null) : null,
+  kvPut: (k, v) => k === 'state' ? files.putState(String(v)).then(() => { floatWin?.webContents.send('changed'); }) : ['sync', 'versions'].includes(k) ? files.write(k + '.json', String(v)) : null,
   keys: () => files.keys(),
   photo: k => files.getPhoto(k),
   putPhoto: (k, b) => files.putPhoto(k, Buffer.from(b)),
@@ -148,6 +150,14 @@ const API = {
   hasVideo: v => !!files.find('videos', v),
   // a path only ever comes from preload, which reads it off a file the person picked or dropped
   keepFile: (dir, k, p, name) => { if (['originals', 'videos'].includes(dir)) { names()[k] = String(name || '').slice(0, 120); saveNames(); } return ['originals', 'videos'].includes(dir) ? files.copyIn(dir, k, typeof p === 'string' ? p : Buffer.from(p), name) : false; },
+  // a photo or video that came from the watched folder. The page only ever knows its token, never where it is
+  keepWatched: (dir, k, t) => { const p = watch.path(t); if (!p || !['originals', 'videos'].includes(dir)) return false; names()[k] = path.basename(p).slice(0, 120); saveNames(); return files.copyIn(dir, k, p, p); },
+  convertWatched: t => { const p = watch.path(t); return p ? API.convert(p) : null; },
+  watchInfo: () => watch.s.dir ? path.basename(watch.s.dir) : null,
+  watchPick: async () => { const r = TEST ? { filePaths: [path.join(TEST, 'Watched')] } : await dialog.showOpenDialog(win, { title: 'Pick a folder to add photos from', buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled || !r.filePaths[0]) return watch.s.dir ? path.basename(watch.s.dir) : null; if (r.filePaths[0] === picDir()) return 'same'; await watch.set(r.filePaths[0]); return path.basename(r.filePaths[0]); },
+  watchStop: () => watch.set(null),
+  micAsk: async () => { if (!MAC) return true; try { return await systemPreferences.askForMediaAccess('microphone'); } catch { return true; } },
+  earReady: () => speech.ready(), earGet: () => speech.fetch(q => { if (win && pageUp) win.webContents.send('ear', q); }), earStop: () => speech.stop(),
   convert: async p => { try { const i = await nativeImage.createThumbnailFromPath(p, { width: 1400, height: 1400 }); return i.isEmpty() ? null : i.toJPEG(90); } catch { return null; } },
   save: async (name, b) => { const r = TEST ? { filePath: path.join(TEST, safe(name)) } : await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('downloads'), safe(name)) }); if (r.canceled || !r.filePath) return false; await fsp.writeFile(r.filePath, Buffer.from(b)); return true; },
   saveAll: async (folder, list) => { const d = await spare(TEST || app.getPath('downloads'), safe(folder)); await fsp.mkdir(d); for (const f of list) await fsp.writeFile(await spare(d, safe(f.name)), Buffer.from(f.data)); if (!TEST) shell.openPath(d); return list.length; },
@@ -181,14 +191,17 @@ else {
     app.setAppUserModelId('com.apojidelegraphics.facade'); loadPrefs();
     files = new Files(path.join(app.getPath('userData'), 'library')); files.sweep().catch(() => {});
     rem = new Reminders(path.join(app.getPath('userData'), 'reminders.json'), fire);
+    speech = new Speech(app.getPath('userData'), (u, o) => net.fetch(u, o)); watch = new Watch(path.join(app.getPath('userData'), 'watch.json'), L => { if (!win || !pageUp) return false; win.webContents.send('watched', L); return true; });
     protocol.handle('facade', serve);
-    const allow = p => p === 'clipboard-sanitized-write'; session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(allow(p))); session.defaultSession.setPermissionCheckHandler((_w, p) => allow(p));
+    // copying text, and the microphone for voiceovers. Never the camera, and only the main window
+    const allow = (w, p, kinds) => p === 'clipboard-sanitized-write' || p === 'media' && !!win && w === win.webContents && kinds.length > 0 && kinds.every(k => k === 'audio');
+    session.defaultSession.setPermissionRequestHandler((w, p, cb, d) => cb(allow(w, p, d.mediaTypes || []))); session.defaultSession.setPermissionCheckHandler((w, p, _o, d) => allow(w, p, [d.mediaType].filter(Boolean)));
     for (const [k, f] of Object.entries(API)) ipcMain.handle('facade:' + k, (e, ...a) => { if (!e.senderFrame || new URL(e.senderFrame.url).protocol !== 'facade:' || e.sender === floatWin?.webContents) throw new Error('not allowed'); return f(...a); });
     // the floating phone can only look
     const LOOK = { get: () => files.getState(), hasVideo: v => !!files.find('videos', v) }; for (const [k, f] of Object.entries(LOOK)) ipcMain.handle('float:' + k, (e, ...a) => { if (e.sender !== floatWin?.webContents) throw new Error('not allowed'); return f(...a); });
     if (!TEST) { const t = nativeImage.createFromPath(path.join(__dirname, 'assets', MAC ? 'trayTemplate.png' : 'tray-color.png')); if (MAC) t.setTemplateImage(true); tray = new Tray(t); tray.setToolTip('Facade'); if (!MAC) tray.on('click', front); }
     if (MAC) app.setAboutPanelOptions({ applicationName: 'Facade', applicationVersion: app.getVersion(), copyright: 'Made by Apoji Delegraphics and Studios' });
-    menus(); makeWindow(!process.argv.includes('--hidden') && !(MAC && app.getLoginItemSettings().wasOpenedAtLogin)); rem.start(); powerMonitor.on('resume', () => rem.check()); setTimeout(() => updates(false), 8000); setInterval(() => updates(false), 6 * 36e5);
-    global.facade = { files, rem, send, get win() { return win; } };
+    menus(); makeWindow(!process.argv.includes('--hidden') && !(MAC && app.getLoginItemSettings().wasOpenedAtLogin)); rem.start(); watch.start(); powerMonitor.on('resume', () => rem.check()); setTimeout(() => updates(false), 8000); setInterval(() => updates(false), 6 * 36e5);
+    global.facade = { files, rem, watch, speech, send, get win() { return win; } };
   });
 }

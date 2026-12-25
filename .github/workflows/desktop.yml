@@ -38,6 +38,11 @@ jobs:
         run: test "${GITHUB_REF_NAME#desktop-v}" = "$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npm test
+      # needs Hugging Face to be up, so a problem there shows here without stopping a release
+      - name: Captions hear a real sentence
+        continue-on-error: true
+        timeout-minutes: 10
+        run: npm run test:speech
       - name: Build (Windows)
         if: runner.os == 'Windows'
         run: npx electron-builder --win nsis --x64 --publish never
