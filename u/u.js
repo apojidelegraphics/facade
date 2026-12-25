@@ -7,7 +7,7 @@
     // one view for each person each day
     let first = true; try { const k = 'facade-seen-' + name, t = new Date().toDateString(); first = localStorage.getItem(k) !== t; localStorage.setItem(k, t); } catch {}
     const r = await fetch(URL_ + '/rest/v1/rpc/facade_page_get', { method: 'POST', headers: { apikey: KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_name: name, p_count: first }) }); if (!r.ok) throw 0; const q = await r.json(); if (!q) return say('No page here', `Nobody is using “${name}” right now.`);
-    const d = q.data || {}, img = v => typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '', m = d.im || {}; document.title = String(d.title || name).slice(0, 60);
-    facadeLinkPage(box, d, { pic: img(m.pic), bg: img(m.bg), banner: img(m.banner), dpic: img(m.dpic), views: q.views, foot: [['Made with Facade', '../'], ['Report', 'https://github.com/apojidelegraphics/facade/issues/new?title=' + encodeURIComponent('Report page: ' + name)]] });
+    const d = q.data || {}, img = v => typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '', m = d.im || {}; const li = {}; for (const [k, v] of Object.entries(m.im || {}).slice(0, 60)) if (/^\w{1,30}$/.test(k)) li[k] = img(v); document.title = String(d.title || name).slice(0, 60);
+    facadeLinkPage(box, d, { pic: img(m.pic), bg: img(m.bg), banner: img(m.banner), dpic: img(m.dpic), im: li, views: q.views, foot: [['Made with Facade', '../'], ['Report', 'https://github.com/apojidelegraphics/facade/issues/new?title=' + encodeURIComponent('Report page: ' + name)]] });
   } catch { say('Couldn’t open this page', 'Check your connection and reload.'); }
 })();
